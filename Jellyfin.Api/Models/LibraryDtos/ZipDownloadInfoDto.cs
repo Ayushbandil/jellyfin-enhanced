@@ -6,12 +6,12 @@ namespace Jellyfin.Api.Models.LibraryDtos;
 public class ZipDownloadInfoDto
 {
     /// <summary>
-    /// Gets or sets the number of files.
+    /// Gets or sets the number of files that will be in the archive.
     /// </summary>
     public int FileCount { get; set; }
 
     /// <summary>
-    /// Gets or sets the number of items that can't be downloaded.
+    /// Gets or sets the number of items that will be left out, because they can't be downloaded or their file is missing.
     /// </summary>
     public int SkippedCount { get; set; }
 

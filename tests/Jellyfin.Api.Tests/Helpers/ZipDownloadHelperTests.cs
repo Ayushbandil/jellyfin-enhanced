@@ -38,6 +38,8 @@ public class ZipDownloadHelperTests
             zip.AddFile("Trip/Day 1/", first);
             zip.AddFile("Trip/", Path.Combine(dir.FullName, "gone.jpg"));
 
+            Assert.Equal((3, 16L, 1), zip.GetAvailableFiles());
+
             using var output = new MemoryStream();
             await zip.WriteAsync(output, TestContext.Current.CancellationToken);
 

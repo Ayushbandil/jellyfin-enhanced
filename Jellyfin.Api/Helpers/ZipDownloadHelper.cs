@@ -91,22 +91,24 @@ public class ZipDownloadHelper
         => _files.Add((GetUniqueName(folder, GetSafeName(Path.GetFileName(filePath))), filePath));
 
     /// <summary>
-    /// Gets the total size of the files on disk.
+    /// Counts the files that are on disk right now. Items stay in the library while their drive is disconnected.
     /// </summary>
-    /// <returns>The size in bytes.</returns>
-    public long GetTotalSize()
+    /// <returns>The number of files, their total size in bytes and the number of missing files.</returns>
+    public (int FileCount, long TotalSize, int MissingCount) GetAvailableFiles()
     {
-        long total = 0;
+        var count = 0;
+        long totalSize = 0;
         foreach (var (_, filePath) in _files)
         {
             var info = new FileInfo(filePath);
             if (info.Exists)
             {
-                total += info.Length;
+                count++;
+                totalSize += info.Length;
             }
         }
 
-        return total;
+        return (count, totalSize, _files.Count - count);
     }
 
     /// <summary>

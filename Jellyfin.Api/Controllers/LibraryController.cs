@@ -777,11 +777,12 @@ public class LibraryController : BaseJellyfinApiController
             return error;
         }
 
+        var (fileCount, totalSize, missingCount) = zip.GetAvailableFiles();
         return new ZipDownloadInfoDto
         {
-            FileCount = zip.Files.Count,
-            SkippedCount = zip.Skipped.Count,
-            TotalSize = zip.GetTotalSize()
+            FileCount = fileCount,
+            SkippedCount = zip.Skipped.Count + missingCount,
+            TotalSize = totalSize
         };
     }
 
@@ -1112,7 +1113,7 @@ public class LibraryController : BaseJellyfinApiController
             return error ?? BadRequest();
         }
 
-        if (zip.Files.Count == 0)
+        if (!zip.Files.Any(f => System.IO.File.Exists(f.FilePath)))
         {
             return NotFound("Nothing to download");
         }
