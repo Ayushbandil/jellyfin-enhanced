@@ -1175,6 +1175,12 @@ namespace Emby.Server.Implementations.Dto
             }
 
             dto.Id = item.Id;
+            dto.UnsyncedUploader = UploadOverlay.GetUploader(item.Path);
+            if (item is Photo && PhotoPreview.IsNeeded(item.Path))
+            {
+                dto.NeedsPreview = true;
+            }
+
             dto.IndexNumber = item.IndexNumber;
             dto.ParentIndexNumber = item.ParentIndexNumber;
 

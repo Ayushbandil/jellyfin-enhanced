@@ -12,6 +12,7 @@ using Jellyfin.Database.Implementations.Entities;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.IO;
+using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Playlists;
 using Microsoft.Extensions.Logging;
 
@@ -347,7 +348,7 @@ public class ZipDownloadHelper
                 && BaseItem.LibraryManager.GetLibraryOptions(folder).EnablePhotos)
             {
                 var knownPaths = children.Select(i => i.Path).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-                foreach (var path in paths)
+                foreach (var path in paths.Concat(paths.SelectMany(GetUploadFolders)))
                 {
                     AddUnknownFiles(
                         entryFolder,
@@ -381,6 +382,18 @@ public class ZipDownloadHelper
         else if (!item.IsVirtualItem)
         {
             _skipped.Add(parentFolder + GetSafeName(item.Name));
+        }
+    }
+
+    private static IReadOnlyList<string> GetUploadFolders(string path)
+    {
+        try
+        {
+            return UploadOverlay.GetMirrors(path);
+        }
+        catch (IOException)
+        {
+            return [];
         }
     }
 

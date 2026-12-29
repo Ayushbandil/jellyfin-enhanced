@@ -5,6 +5,7 @@ using Jellyfin.Drawing;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Drawing;
+using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Model.Configuration;
 using MediaBrowser.Model.Drawing;
 using MediaBrowser.Model.IO;
@@ -37,7 +38,8 @@ public sealed class ImageProcessorTests : IDisposable
             applicationPaths.Object,
             Mock.Of<IFileSystem>(),
             Mock.Of<IImageEncoder>(),
-            configurationManager.Object);
+            configurationManager.Object,
+            Mock.Of<IMediaEncoder>());
     }
 
     [Fact]

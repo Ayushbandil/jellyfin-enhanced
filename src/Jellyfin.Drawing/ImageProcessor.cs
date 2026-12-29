@@ -15,6 +15,8 @@ using MediaBrowser.Controller;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Model.Drawing;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
@@ -41,7 +43,11 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
     private readonly IServerApplicationPaths _appPaths;
     private readonly IImageEncoder _imageEncoder;
 
+    private readonly IMediaEncoder _mediaEncoder;
+
     private readonly AsyncNonKeyedLocker _parallelEncodingLimit;
+
+    private readonly AsyncKeyedLocker<string> _previewLocks = new();
 
     private bool _disposed;
 
@@ -53,17 +59,20 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
     /// <param name="fileSystem">The filesystem.</param>
     /// <param name="imageEncoder">The image encoder.</param>
     /// <param name="config">The configuration.</param>
+    /// <param name="mediaEncoder">The media encoder.</param>
     public ImageProcessor(
         ILogger<ImageProcessor> logger,
         IServerApplicationPaths appPaths,
         IFileSystem fileSystem,
         IImageEncoder imageEncoder,
-        IServerConfigurationManager config)
+        IServerConfigurationManager config,
+        IMediaEncoder mediaEncoder)
     {
         _logger = logger;
         _fileSystem = fileSystem;
         _imageEncoder = imageEncoder;
         _appPaths = appPaths;
+        _mediaEncoder = mediaEncoder;
 
         var semaphoreCount = config.Configuration.ParallelImageEncodingLimit;
         if (semaphoreCount < 1)
@@ -104,7 +113,9 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
             "ktx",
             "pkm",
             "wbmp",
-            "avif"
+            "avif",
+            "heic",
+            "heif"
         };
 
     /// <inheritdoc />
@@ -402,7 +413,7 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
 
     /// <inheritdoc />
     public ImageDimensions GetImageDimensions(string path)
-        => _imageEncoder.GetImageSize(path);
+        => _imageEncoder.GetImageSize(GetReadableImage(path));
 
     /// <inheritdoc />
     public string GetImageBlurHash(string path)
@@ -428,7 +439,7 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
         int xComp = Math.Min((int)xCompF + 1, 9);
         int yComp = Math.Min((int)yCompF + 1, 9);
 
-        return _imageEncoder.GetImageBlurHash(xComp, yComp, path);
+        return _imageEncoder.GetImageBlurHash(xComp, yComp, GetReadableImage(path));
     }
 
     /// <inheritdoc />
@@ -491,7 +502,49 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
             return Task.FromResult((originalImagePath, dateModified));
         }
 
-        return Task.FromResult((originalImagePath, dateModified));
+        return PhotoPreview.IsNeeded(originalImagePath)
+            ? GetPreviewAsync(originalImagePath, dateModified)
+            : Task.FromResult((originalImagePath, dateModified));
+    }
+
+    /// <inheritdoc />
+    public string GetReadableImage(string path)
+        => PhotoPreview.IsNeeded(path) && File.Exists(path)
+            ? GetPreviewAsync(path, File.GetLastWriteTimeUtc(path)).GetAwaiter().GetResult().Path
+            : path;
+
+    private async Task<(string Path, DateTime DateModified)> GetPreviewAsync(string path, DateTime dateModified)
+    {
+        var file = new FileInfo(path);
+        if (!file.Exists)
+        {
+            return (path, dateModified);
+        }
+
+        // The same photo keeps its preview when an upload is moved into the library
+        var name = string.Join('|', UploadOverlay.ToLibraryPath(path).ToLowerInvariant(), file.Length, file.LastWriteTimeUtc.Ticks);
+        var preview = GetCachePath(Path.Combine(_appPaths.ImageCachePath, "photo-previews"), name, ".jpg");
+        using (await _previewLocks.LockAsync(preview).ConfigureAwait(false))
+        {
+            if (!File.Exists(preview))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(preview)!);
+                using (await _parallelEncodingLimit.LockAsync().ConfigureAwait(false))
+                {
+                    try
+                    {
+                        await HeicConverter.ConvertAsync(_mediaEncoder.EncoderPath, path, preview).ConfigureAwait(false);
+                    }
+                    catch (InvalidDataException ex)
+                    {
+                        _logger.LogError(ex, "Unable to make a preview of {Path}", path);
+                        return (path, dateModified);
+                    }
+                }
+            }
+        }
+
+        return (preview, File.GetLastWriteTimeUtc(preview));
     }
 
     /// <summary>
@@ -571,6 +624,7 @@ public sealed class ImageProcessor : IImageProcessor, IDisposable
         }
 
         _parallelEncodingLimit?.Dispose();
+        _previewLocks.Dispose();
 
         _disposed = true;
     }

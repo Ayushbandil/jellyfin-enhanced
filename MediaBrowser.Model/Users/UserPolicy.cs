@@ -150,6 +150,17 @@ namespace MediaBrowser.Model.Users
         public bool EnableContentDownloading { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the user can upload photos and videos.
+        /// </summary>
+        public bool EnableContentUploading { get; set; }
+
+        /// <summary>
+        /// Gets or sets how many GB of uploads the user can have waiting.
+        /// </summary>
+        [DefaultValue(50)]
+        public int UploadLimitGigabytes { get; set; } = 50;
+
+        /// <summary>
         /// Gets or sets a value indicating whether [enable synchronize].
         /// </summary>
         /// <value><c>true</c> if [enable synchronize]; otherwise, <c>false</c>.</value>

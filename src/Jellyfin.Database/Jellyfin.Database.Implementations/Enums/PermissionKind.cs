@@ -124,4 +124,9 @@ public enum PermissionKind
     /// Whether the user can edit lyrics.
     /// </summary>
     EnableLyricManagement = 23,
+
+    /// <summary>
+    /// Whether the user can upload photos and videos. The number is far from Jellyfin's own, so that a later version can't give it another meaning.
+    /// </summary>
+    EnableContentUploading = 10001,
 }
