@@ -1,0 +1,79 @@
+import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
+
+import { ServerConnections } from 'lib/jellyfin-apiclient';
+
+import browser from './browser';
+import multiDownload from './multiDownload';
+import shell from './shell';
+
+/** More files than this are only offered as one ZIP file. */
+const MAX_SEPARATE_FILES = 100;
+
+/**
+ * The Android app downloads single files into a folder that the gallery does not show, and ignores folders and selections.
+ * The browser saves everything in the Downloads folder.
+ */
+export function isAndroidApp() {
+    return !!window.NativeInterface && !!window.NativeShell?.openUrl;
+}
+
+/** Checks if the browser can save several files at once in a place where the gallery finds them. */
+export function canSaveSeparateFiles() {
+    return isAndroidApp() || !!browser.android && !browser.tv;
+}
+
+/** Opens the download page in the phone's browser. */
+export function openDownloadPage(serverId, ids, type) {
+    const params = new URLSearchParams({
+        type,
+        token: ServerConnections.getApi(serverId).accessToken,
+        ids: ids.join(',')
+    });
+    shell.openUrl(new URL('assets/download.html', window.location.href.split('#')[0]).href + `#${params}`);
+}
+
+/**
+ * Finds the photos and videos of a selection.
+ * @param {string} serverId The server.
+ * @param {string[]} itemIds The items. Folders include everything inside them.
+ * @param {number} fileCount The number of files that the ZIP file would have.
+ * @returns {Promise<string[]|null>} The files, or null if they can't be saved one by one.
+ */
+export async function getSeparateFiles(serverId, itemIds, fileCount) {
+    if (!canSaveSeparateFiles() || fileCount > MAX_SEPARATE_FILES || itemIds.length > MAX_SEPARATE_FILES) return null;
+
+    try {
+        const apiClient = ServerConnections.getApiClient(serverId);
+        const userId = apiClient.getCurrentUserId();
+        const selected = (await apiClient.getItems(userId, { Ids: itemIds.join(',') })).Items;
+        if (selected.length !== itemIds.length) return null;
+
+        const files = new Set(selected.filter(item => !item.IsFolder).map(item => item.Id));
+        for (const folder of selected.filter(item => item.IsFolder)) {
+            const { Items } = await apiClient.getItems(userId, {
+                ParentId: folder.Id,
+                Recursive: true,
+                MediaTypes: 'Photo,Video',
+                Limit: MAX_SEPARATE_FILES + 1
+            });
+            for (const item of Items) files.add(item.Id);
+        }
+
+        // Movies can have other files, such as subtitles, that only the ZIP file includes
+        return files.size === fileCount ? Array.from(files) : null;
+    } catch (err) {
+        console.error('[phoneDownload] failed to list the files', err);
+        return null;
+    }
+}
+
+/** Saves files one by one. */
+export function saveSeparateFiles(serverId, ids) {
+    if (isAndroidApp()) {
+        openDownloadPage(serverId, ids, 'files');
+        return;
+    }
+
+    const libraryApi = getLibraryApi(ServerConnections.getApi(serverId));
+    multiDownload(ids.map(itemId => libraryApi.getDownloadUrl({ itemId })));
+}

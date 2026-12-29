@@ -1,5 +1,6 @@
 import { AUTHORIZATION_PARAMETER } from '@jellyfin/sdk/lib/constants';
 
+import actionSheet from 'components/actionSheet/actionSheet';
 import alert from 'components/alert';
 import { appHost } from 'components/apphost';
 import confirm from 'components/confirm/confirm';
@@ -12,6 +13,7 @@ import { isDownloadableContainer } from 'utils/downloadAll';
 import { getReadableSize } from 'utils/file';
 
 import { download } from './fileDownloader';
+import { getSeparateFiles, isAndroidApp, openDownloadPage, saveSeparateFiles } from './phoneDownload';
 
 /** Downloads above this size get a stronger warning. */
 const LARGE_DOWNLOAD_BYTES = 20 * 1024 * 1024 * 1024;
@@ -75,6 +77,40 @@ function getConfirmOptions({ FileCount, SkippedCount, TotalSize }, name) {
 }
 
 /**
+ * Shows the size and asks if the download should start.
+ * @returns {Promise<string|null>} 'zip', 'files', or null if the user cancels.
+ */
+async function askHowToSave(info, name, canSaveFiles) {
+    try {
+        if (!canSaveFiles) {
+            await confirm(getConfirmOptions(info, name));
+            return 'zip';
+        }
+
+        const lines = [
+            globalize.translate(
+                info.FileCount === 1 ? 'DownloadSizeOne' : 'DownloadSize',
+                info.FileCount,
+                getReadableSize(info.TotalSize) || '0 Bytes'
+            )
+        ];
+        if (info.SkippedCount > 0) lines.push(globalize.translate('DownloadZipSkipped', info.SkippedCount));
+
+        return await actionSheet.show({
+            title: name || globalize.translate('Download'),
+            text: lines.join('. '),
+            items: [
+                { name: globalize.translate('DownloadSeparateFiles'), id: 'files', icon: 'photo_library' },
+                { name: globalize.translate('DownloadOneZip'), id: 'zip', icon: 'folder_zip' }
+            ],
+            showCancel: true
+        }) || null;
+    } catch {
+        return null; // Cancelled
+    }
+}
+
+/**
  * Shows the size of the items and downloads them as one zip file if the user agrees.
  * @param {object} options
  * @param {string[]} options.itemIds The items. Folders include everything inside them.
@@ -110,11 +146,18 @@ export async function downloadAsZip({ itemIds, serverId, name }) {
         return false;
     }
 
-    try {
-        await confirm(getConfirmOptions(info, name));
-    } catch {
-        // Cancelled
-        return false;
+    const files = await getSeparateFiles(serverId, itemIds, info.FileCount);
+    const choice = await askHowToSave(info, name, !!files);
+    if (!choice) return false;
+
+    if (choice === 'files') {
+        saveSeparateFiles(serverId, files);
+        return true;
+    }
+
+    if (isAndroidApp()) {
+        openDownloadPage(serverId, itemIds, 'zip');
+        return true;
     }
 
     const authorization = { [AUTHORIZATION_PARAMETER]: api.accessToken };
