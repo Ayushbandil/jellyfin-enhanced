@@ -55,6 +55,7 @@ namespace MediaBrowser.Controller.Entities
             StudioIds = [];
             Tags = [];
             TopParentIds = [];
+            NestedLibraryFolderIds = [];
             TrailerTypes = [];
             VideoTypes = [];
             Years = [];
@@ -375,6 +376,12 @@ namespace MediaBrowser.Controller.Entities
         public Guid? DescendantOfId { get; set; }
 
         public Guid[] TopParentIds { get; set; }
+
+        /// <summary>
+        /// Gets or sets those of the <see cref="TopParentIds"/> that are library folders inside the folder of another library.
+        /// The items below them carry the top parent of the outer library, so they are found by ancestor instead.
+        /// </summary>
+        public Guid[] NestedLibraryFolderIds { get; set; }
 
         public CollectionType?[] PresetViews { get; set; }
 

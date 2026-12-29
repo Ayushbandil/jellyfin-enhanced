@@ -46,6 +46,19 @@ public interface IItemQueryHelpers
         InternalItemsQuery filter);
 
     /// <summary>
+    /// Restricts a query to the libraries in <see cref="InternalItemsQuery.TopParentIds"/>,
+    /// including those whose folder is inside the folder of another library.
+    /// </summary>
+    /// <param name="context">The database context.</param>
+    /// <param name="baseQuery">The base queryable to filter.</param>
+    /// <param name="filter">The query filter naming the libraries. Naming none matches nothing.</param>
+    /// <returns>The filtered queryable.</returns>
+    IQueryable<BaseItemEntity> WhereInLibraries(
+        JellyfinDbContext context,
+        IQueryable<BaseItemEntity> baseQuery,
+        InternalItemsQuery filter);
+
+    /// <summary>
     /// Applies navigation property includes to a query based on filter options.
     /// </summary>
     /// <param name="dbQuery">The queryable to apply navigations to.</param>

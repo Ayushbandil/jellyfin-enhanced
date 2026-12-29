@@ -46,9 +46,7 @@ public class NextUpService : INextUpService
 
         using var context = _dbProvider.CreateDbContext();
 
-        var query = context.BaseItems
-            .AsNoTracking()
-            .Where(i => filter.TopParentIds.Contains(i.TopParentId!.Value))
+        var query = _queryHelpers.WhereInLibraries(context, context.BaseItems.AsNoTracking(), filter)
             .Where(i => i.Type == _itemTypeLookup.BaseItemKindNames[BaseItemKind.Episode])
             .Join(
                 context.UserData.AsNoTracking().Where(e => e.ItemId != EF.Constant(BaseItemRepository.PlaceholderId)),
