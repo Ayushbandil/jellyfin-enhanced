@@ -289,6 +289,35 @@ public static class UploadOverlay
         }
     }
 
+    /// <summary>
+    /// Whether a folder already has a file. A phone can call every photo "image.jpg", so this also finds a file that got a number from <see cref="GetFreeName"/>.
+    /// </summary>
+    /// <param name="folder">The folder.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="size">The size.</param>
+    /// <param name="lastModified">The time of the last change in milliseconds since 1970, or 0. Uploads keep it.</param>
+    /// <returns>True if it does.</returns>
+    public static bool HasSameFile(string folder, string name, long size, long lastModified)
+    {
+        var existing = new FileInfo(Path.Combine(folder, name));
+        for (var i = 1; existing.Exists; i++)
+        {
+            // Another photo can have the same size, so a file with a number must have the same time as well
+            if (existing.Length == size
+                && (i == 1 || (lastModified > 0 && Math.Abs((existing.LastWriteTimeUtc - DateTimeOffset.FromUnixTimeMilliseconds(lastModified).UtcDateTime).TotalSeconds) < 2)))
+            {
+                return true;
+            }
+
+            existing = new FileInfo(Path.Combine(folder, GetNumberedName(name, i)));
+        }
+
+        return false;
+    }
+
+    private static string GetNumberedName(string name, int number)
+        => Path.GetFileNameWithoutExtension(name) + " (" + number + ")" + Path.GetExtension(name);
+
     /// <summary>Finds a name that is free in a library folder and in all uploads for it.</summary>
     /// <param name="libraryFolder">The library folder.</param>
     /// <param name="name">The wanted name.</param>
@@ -303,7 +332,7 @@ public static class UploadOverlay
         var candidate = name;
         for (var i = 1; taken.Contains(candidate); i++)
         {
-            candidate = Path.GetFileNameWithoutExtension(name) + " (" + i + ")" + Path.GetExtension(name);
+            candidate = GetNumberedName(name, i);
         }
 
         return candidate;

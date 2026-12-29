@@ -45,6 +45,7 @@ public sealed class UploadService : IDisposable
     private readonly IFileSystem _fileSystem;
     private readonly ConcurrentDictionary<Guid, byte> _busy = new();
     private readonly ConcurrentDictionary<string, bool> _requested = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<Guid, string> _folderPaths = new();
     private readonly SemaphoreSlim _namesLock = new(1, 1);
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private readonly SemaphoreSlim _checkLock = new(2, 2);
@@ -130,8 +131,7 @@ public sealed class UploadService : IDisposable
 
             foreach (var directory in UploadOverlay.GetMirrors(libraryFolder).Append(libraryFolder))
             {
-                var existing = new FileInfo(Path.Combine(directory, name));
-                if (existing.Exists && existing.Length == request.Size)
+                if (UploadOverlay.HasSameFile(directory, name, request.Size, request.LastModified))
                 {
                     throw new UploadException(StatusCodes.Status409Conflict, "Duplicate", "Already in this folder");
                 }
@@ -413,6 +413,12 @@ public sealed class UploadService : IDisposable
         }
 
         var item = _libraryManager.GetItemById<BaseItem>(folderId, user);
+        if (item is null && _folderPaths.TryGetValue(folderId, out var knownPath) && _libraryManager.FindByPath(knownPath, true) is { } renewed)
+        {
+            // A folder gets another ID when its first photo makes it an album. Uploads that are under way go on.
+            item = _libraryManager.GetItemById<BaseItem>(renewed.Id, user);
+        }
+
         var libraries = item is null ? [] : _libraryManager.GetCollectionFolders(item).OfType<CollectionFolder>().ToArray();
         if (item is UserView view)
         {
@@ -445,6 +451,7 @@ public sealed class UploadService : IDisposable
             throw new UploadException(StatusCodes.Status503ServiceUnavailable, "NoDrive", "The drive of this library is not connected");
         }
 
+        _folderPaths[folderId] = folder.Path;
         return (user, folder);
     }
 

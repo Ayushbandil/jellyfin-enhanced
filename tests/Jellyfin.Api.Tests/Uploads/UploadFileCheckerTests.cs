@@ -21,7 +21,11 @@ public static class UploadFileCheckerTests
 
     [Theory]
     [InlineData(".jpg", "FFD8FFE000104A4649460001", true)]
-    [InlineData(".jpg", "89504E470D0A1A0A00000000", false)]
+    [InlineData(".jpg", "89504E470D0A1A0A00000000", true)]
+    [InlineData(".heic", "FFD8FFE000104A4649460001", true)]
+    [InlineData(".jpg", "00000018667479706D696631", false)]
+    [InlineData(".jpg", "4D5A90000300000004000000", false)]
+    [InlineData(".mp4", "FFD8FFE000104A4649460001", false)]
     [InlineData(".png", "89504E470D0A1A0A0000000D", true)]
     [InlineData(".gif", "474946383961010001000000", true)]
     [InlineData(".webp", "524946460000000057454250", true)]

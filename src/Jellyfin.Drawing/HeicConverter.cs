@@ -24,6 +24,14 @@ public static class HeicConverter
         var temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
+            // Phones and apps also export other photos with the name of a HEIC file. Those can be shown as they are.
+            if (await IsOtherPhotoAsync(source).ConfigureAwait(false))
+            {
+                File.Copy(source, temp);
+                File.Move(temp, target, true);
+                return;
+            }
+
             using var process = new Process();
             process.StartInfo = new ProcessStartInfo(ffmpegPath)
             {
@@ -71,6 +79,15 @@ public static class HeicConverter
             File.Delete(temp);
         }
     }
+
+    /// <summary>Whether a file is a JPG, PNG, GIF or WebP photo, whatever its name says.</summary>
+    /// <param name="header">The first 12 bytes.</param>
+    /// <returns>True if it is one of them.</returns>
+    public static bool IsOtherPhoto(ReadOnlySpan<byte> header)
+        => header.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])
+            || header.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47])
+            || header.StartsWith("GIF8"u8)
+            || (header.Length >= 12 && header.StartsWith("RIFF"u8) && header[8..].StartsWith("WEBP"u8));
 
     /// <summary>Gets the camera details, marked as already turned the right way up.</summary>
     /// <param name="heic">The content of the HEIC file.</param>
@@ -141,6 +158,17 @@ public static class HeicConverter
 
         var size = BinaryPrimitives.ReadUInt32BigEndian(heic[(box - 4)..]);
         return size < 12 + 128 || size > MaxSegment || box - 4 + size > heic.Length ? [] : heic.Slice(box + 8, (int)size - 12).ToArray();
+    }
+
+    private static async Task<bool> IsOtherPhotoAsync(string path)
+    {
+        var header = new byte[12];
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        await using (file.ConfigureAwait(false))
+        {
+            var read = await file.ReadAtLeastAsync(header, header.Length, false).ConfigureAwait(false);
+            return IsOtherPhoto(header.AsSpan(0, read));
+        }
     }
 
     private static void WriteHeader(Stream output, byte[] original)

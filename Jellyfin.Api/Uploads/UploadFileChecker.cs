@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 
 namespace Jellyfin.Api.Uploads;
 
-/// <summary>Checks that an upload really is a photo or video of the type that its name says.</summary>
+/// <summary>Checks that an upload really is a photo or video.</summary>
 public static class UploadFileChecker
 {
     private const int HeaderLength = 512;
@@ -38,6 +38,7 @@ public static class UploadFileChecker
         [".mts"] = ("mpegts", false)
     };
 
+    private static readonly string[] _webPhotoFormats = ["jpeg_pipe", "png_pipe", "gif", "webp_pipe"];
     private static readonly string[] _heicBrands = ["heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1"];
     private static readonly string[] _movAtoms = ["ftyp", "moov", "mdat", "wide", "free", "skip", "pnot"];
 
@@ -54,14 +55,40 @@ public static class UploadFileChecker
     /// <param name="header">The first bytes.</param>
     /// <returns>True if they match.</returns>
     public static bool HasMatchingHeader(string extension, ReadOnlySpan<byte> header)
+        => GetFormat(extension, header) is not null;
+
+    // Phones and apps often give photos the extension of another type, and browsers show those anyway.
+    // Only HEIC needs its own extension, because that decides whether a preview is made.
+    private static string? GetFormat(string extension, ReadOnlySpan<byte> header)
     {
         if (!_types.TryGetValue(extension, out var type) || header.Length < 12)
         {
-            return false;
+            return null;
         }
 
+        if (HasFormat(type.Format, type.IsPhoto, header))
+        {
+            return type.Format;
+        }
+
+        if (type.IsPhoto)
+        {
+            foreach (var format in _webPhotoFormats)
+            {
+                if (HasFormat(format, true, header))
+                {
+                    return format;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static bool HasFormat(string format, bool isPhoto, ReadOnlySpan<byte> header)
+    {
         var atom = System.Text.Encoding.Latin1.GetString(header.Slice(4, 4));
-        switch (type.Format)
+        switch (format)
         {
             case "jpeg_pipe":
                 return header.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]);
@@ -80,7 +107,7 @@ public static class UploadFileChecker
                     || (header.Length > 196 && header[4] == 0x47 && header[196] == 0x47);
             default:
                 var brand = System.Text.Encoding.Latin1.GetString(header.Slice(8, 4));
-                return type.IsPhoto ? atom == "ftyp" && _heicBrands.Contains(brand) : _movAtoms.Contains(atom) && !(atom == "ftyp" && _heicBrands.Contains(brand));
+                return isPhoto ? atom == "ftyp" && _heicBrands.Contains(brand) : _movAtoms.Contains(atom) && !(atom == "ftyp" && _heicBrands.Contains(brand));
         }
     }
 
@@ -93,19 +120,20 @@ public static class UploadFileChecker
     /// <returns>True if it is a readable photo or video of that type.</returns>
     public static async Task<bool> IsReadableAsync(string path, string extension, string ffmpegPath, string ffprobePath, CancellationToken cancellationToken)
     {
+        string? format;
         var header = new byte[HeaderLength];
         var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         await using (file.ConfigureAwait(false))
         {
             var read = await file.ReadAtLeastAsync(header, header.Length, false, cancellationToken).ConfigureAwait(false);
-            if (!HasMatchingHeader(extension, header.AsSpan(0, read)))
+            format = GetFormat(extension, header.AsSpan(0, read));
+            if (format is null)
             {
                 return false;
             }
         }
 
-        var type = _types[extension];
-        string[] input = ["-v", "error", "-protocol_whitelist", "file", "-f", type.Format, "-i", "file:" + path];
+        string[] input = ["-v", "error", "-protocol_whitelist", "file", "-f", format, "-i", "file:" + path];
         var (probeCode, json) = await RunAsync(ffprobePath, [.. input, "-show_entries", "stream=codec_type,width,height:stream_disposition=attached_pic", "-of", "json"], cancellationToken).ConfigureAwait(false);
         if (probeCode != 0 || !HasPicture(json))
         {

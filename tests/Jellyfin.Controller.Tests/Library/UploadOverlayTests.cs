@@ -130,6 +130,24 @@ public sealed class UploadOverlayTests : IDisposable
         Assert.Equal("a (2).jpg", UploadOverlay.GetFreeName(_library, "a.jpg"));
     }
 
+    [Theory]
+    [InlineData("a.jpg", 1, 0, true)]
+    [InlineData("a.jpg", 2, 1700000000000, true)]
+    [InlineData("a.jpg", 3, 1700000000000, true)]
+    [InlineData("a.jpg", 2, 1700000060000, false)]
+    [InlineData("a.jpg", 2, 0, false)]
+    [InlineData("a.jpg", 4, 1700000000000, false)]
+    [InlineData("b.jpg", 1, 1700000000000, false)]
+    public void HasSameFile_NumberedNames_AreChecked(string name, long size, long lastModified, bool expected)
+    {
+        foreach (var (existing, content) in new[] { ("a.jpg", "1"), ("a (1).jpg", "22"), ("a (2).jpg", "333") })
+        {
+            File.SetLastWriteTimeUtc(Put(Path.Combine(_library, existing), content), DateTimeOffset.FromUnixTimeMilliseconds(1700000000000).UtcDateTime);
+        }
+
+        Assert.Equal(expected, UploadOverlay.HasSameFile(_library, name, size, lastModified));
+    }
+
     [Fact]
     public void IsUpload_SimilarName_IsNot()
     {
