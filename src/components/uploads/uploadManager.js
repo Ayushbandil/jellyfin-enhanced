@@ -4,6 +4,7 @@ import confirm from 'components/confirm/confirm';
 import toast from 'components/toast/toast';
 import globalize from 'lib/globalize';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
+import shell from 'scripts/shell';
 import Events from 'utils/events';
 import { getReadableSize } from 'utils/file';
 
@@ -173,6 +174,20 @@ function canRetry(entry) {
     return entry.status === Status.Failed && !PERMANENT_ERRORS.includes(entry.error);
 }
 
+/** The Android app gives the page at most one of the files that were chosen. */
+function isLimitedToOneFile() {
+    return !!window.NativeInterface && !!window.NativeShell?.openUrl;
+}
+
+async function showMenu(items, positionTo) {
+    const { default: actionSheet } = await import('components/actionSheet/actionSheet');
+    try {
+        return await actionSheet.show({ items, positionTo });
+    } catch {
+        return null; // Closed
+    }
+}
+
 /** Reads the files of dropped folders. */
 async function readEntry(entry, prefix, files) {
     if (entry.isFile) {
@@ -319,23 +334,23 @@ class UploadManager {
         input.type = 'file';
         input.multiple = true;
 
-        // Phones have no useful folder picker
-        const canPickFolder = 'webkitdirectory' in input && !window.matchMedia('(pointer: coarse)').matches;
-        if (canPickFolder) {
-            const { default: actionSheet } = await import('components/actionSheet/actionSheet');
-            let choice;
-            try {
-                choice = await actionSheet.show({
-                    items: [
-                        { name: globalize.translate('UploadFiles'), id: 'files', icon: 'insert_drive_file' },
-                        { name: globalize.translate('UploadFolder'), id: 'folder', icon: 'folder' }
-                    ],
-                    positionTo
-                });
-            } catch {
-                return; // Closed
-            }
+        if (isLimitedToOneFile()) {
+            const choice = await showMenu([
+                { name: globalize.translate('UploadInBrowser'), id: 'browser', icon: 'open_in_new' },
+                { name: globalize.translate('UploadOneFile'), id: 'file', icon: 'insert_drive_file' }
+            ], positionTo);
+            if (choice === 'browser') shell.openUrl(window.location.href);
+            if (choice !== 'file') return;
+            input.multiple = false;
+        }
 
+        // Phones have no useful folder picker
+        const canPickFolder = input.multiple && 'webkitdirectory' in input && !window.matchMedia('(pointer: coarse)').matches;
+        if (canPickFolder) {
+            const choice = await showMenu([
+                { name: globalize.translate('UploadFiles'), id: 'files', icon: 'insert_drive_file' },
+                { name: globalize.translate('UploadFolder'), id: 'folder', icon: 'folder' }
+            ], positionTo);
             if (!choice) return;
             input.webkitdirectory = choice === 'folder';
         }
