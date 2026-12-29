@@ -6,7 +6,6 @@ import { ServerConnections } from 'lib/jellyfin-apiclient';
 
 import browser from '../scripts/browser';
 import { copy } from '../scripts/clipboard';
-import dom from '../utils/dom';
 import globalize from '../lib/globalize';
 import actionsheet from './actionSheet/actionSheet';
 import { appHost } from './apphost';
@@ -15,14 +14,8 @@ import itemHelper, { canEditPlaylist } from './itemHelper';
 import { playbackManager } from './playback/playbackmanager';
 import toast from './toast/toast';
 import * as userSettings from '../scripts/settings/userSettings';
-
-/** Item types that support downloading all children. */
-const DOWNLOAD_ALL_TYPES = [
-    BaseItemKind.BoxSet,
-    BaseItemKind.MusicAlbum,
-    BaseItemKind.Season,
-    BaseItemKind.Series
-];
+import { canDownloadAll, downloadAsZip } from '../scripts/zipDownload';
+import { getSelectableElement } from './multiSelect/selectable';
 
 function getDeleteLabel(type) {
     switch (type) {
@@ -130,9 +123,8 @@ export async function getCommands(options) {
     }
 
     if (!browser.tv) {
-        // Multiselect is currrently only ran on long clicks of card components
-        // This disables Select on any context menu not originating from a card i.e songs
-        if (options.positionTo && (dom.parentWithClass(options.positionTo, 'card') !== null)) {
+        // Select needs the element of the item, so it is not available on menus that were not opened from a card or list
+        if (getSelectableElement(options.positionTo)) {
             commands.push({
                 name:  globalize.translate('Select'),
                 id: 'multiSelect',
@@ -182,8 +174,7 @@ export async function getCommands(options) {
     }
 
     if (appHost.supports(AppFeature.FileDownload)) {
-        // CanDownload should probably be updated to return true for these items?
-        if (user.Policy.EnableContentDownloading && DOWNLOAD_ALL_TYPES.includes(item.Type)) {
+        if (canDownloadAll(item, user)) {
             commands.push({
                 name: globalize.translate('DownloadAll'),
                 id: 'downloadall',
@@ -427,60 +418,14 @@ function executeCommand(item, id, options) {
                     getResolveFunction(getResolveFunction(resolve, id), id)();
                 });
                 break;
-            case 'downloadall': {
-                const downloadItems = items => {
-                    import('../scripts/fileDownloader').then((fileDownloader) => {
-                        const downloads = items
-                            .filter(i => i.CanDownload)
-                            .map(i => {
-                                const url = getLibraryApi(api).getDownloadUrl({ itemId: i.Id });
-                                return {
-                                    url,
-                                    item: i,
-                                    itemId: i.Id,
-                                    serverId,
-                                    title: i.Name,
-                                    filename: i.Path.replace(/^.*[\\/]/, '')
-                                };
-                            });
-
-                        fileDownloader.download(downloads);
-                    });
-                };
-                const downloadSeasons = seasons => {
-                    Promise.all(seasons.map(seasonItem => {
-                        return apiClient.getEpisodes(seasonItem.SeriesId, {
-                            seasonId: seasonItem.Id,
-                            userId: options.user.Id,
-                            Fields: 'CanDownload,Path'
-                        });
-                    }
-                    )).then(seasonData => {
-                        downloadItems(seasonData.map(season => season.Items).flat());
-                    });
-                };
-
-                switch (item.Type) {
-                    case BaseItemKind.BoxSet:
-                    case BaseItemKind.MusicAlbum:
-                        apiClient.getItems(options.user.Id, {
-                            ParentId: item.Id,
-                            Fields: 'CanDownload,Path'
-                        }).then(({ Items }) => downloadItems(Items));
-                        break;
-                    case BaseItemKind.Season:
-                        downloadSeasons([item]);
-                        break;
-                    case BaseItemKind.Series:
-                        apiClient.getSeasons(item.Id, {
-                            userId: options.user.Id,
-                            Fields: 'ItemCounts'
-                        }).then(seasons => downloadSeasons(seasons.Items));
-                }
-
+            case 'downloadall':
+                downloadAsZip({
+                    itemIds: [itemId],
+                    serverId,
+                    name: item.Name
+                });
                 getResolveFunction(getResolveFunction(resolve, id), id)();
                 break;
-            }
             case 'copy-stream': {
                 const downloadHref = getLibraryApi(api).getDownloadUrl({ itemId });
                 copy(downloadHref).then(() => {
@@ -533,8 +478,7 @@ function executeCommand(item, id, options) {
                 break;
             case 'multiSelect':
                 import('./multiSelect/multiSelect').then(({ startMultiSelect }) => {
-                    const card = dom.parentWithClass(options.positionTo, 'card');
-                    startMultiSelect(card);
+                    startMultiSelect(getSelectableElement(options.positionTo));
                 });
                 break;
             case 'refresh':

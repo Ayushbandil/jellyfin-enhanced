@@ -15,10 +15,17 @@ import alert from '../alert';
 import confirm from '../confirm/confirm';
 import itemHelper from '../itemHelper';
 import datetime from '../../scripts/datetime';
+import { downloadAsZip } from '../../scripts/zipDownload';
+import { getSelectableElement, SELECTABLE_SELECTOR } from './selectable';
 
 let selectedItems = [];
 let selectedElements = [];
 let currentSelectionCommandsPanel;
+
+/** Holding the drag handle of a list row moves the row, so it must not start a selection. */
+function getHoldTarget(element) {
+    return element.closest('.listViewDragHandle') ? null : getSelectableElement(element);
+}
 
 function hideSelections() {
     const selectionCommandsPanel = currentSelectionCommandsPanel;
@@ -112,7 +119,7 @@ function showSelection(item, isChecked, addInitialCheck) {
         itemSelectionPanel = document.createElement('div');
         itemSelectionPanel.classList.add('itemSelectionPanel');
 
-        const parent = item.querySelector('.cardBox') || item.querySelector('.cardContent');
+        const parent = item.querySelector('.cardBox') || item.querySelector('.cardContent') || item;
         parent.classList.add('withMultiSelect');
         parent.appendChild(itemSelectionPanel);
 
@@ -218,7 +225,11 @@ function showMenuForSelectedItems(e) {
             }
 
             if (user.Policy.EnableContentDownloading && appHost.supports(AppFeature.FileDownload)) {
-                // Disabled because there is no callback for this item
+                menuItems.push({
+                    name: globalize.translate('Download'),
+                    id: 'download',
+                    icon: 'file_download'
+                });
             }
 
             const includeTypes = [
@@ -306,6 +317,16 @@ function showMenuForSelectedItems(e) {
                                 hideSelections();
                                 dispatchNeedsRefresh();
                                 break;
+                            case 'download':
+                                downloadAsZip({
+                                    itemIds: items,
+                                    serverId,
+                                    name: items.length === 1 ? firstItem.Name : undefined
+                                }).then(isStarted => {
+                                    // Keep the selection if the user cancels
+                                    if (isStarted) hideSelections();
+                                });
+                                break;
                             case 'delete':
                                 deleteItems(apiClient, items).then(dispatchNeedsRefresh);
                                 hideSelections();
@@ -391,7 +412,7 @@ function combineVersions(apiClient, selection) {
 
 function showSelections(initialCard, addInitialCheck) {
     import('../../elements/emby-checkbox/emby-checkbox').then(() => {
-        const cards = document.querySelectorAll('.card');
+        const cards = document.querySelectorAll(SELECTABLE_SELECTOR);
         for (let i = 0, length = cards.length; i < length; i++) {
             showSelection(cards[i], initialCard === cards[i], addInitialCheck);
         }
@@ -405,7 +426,7 @@ function onContainerClick(e) {
     const target = e.target;
 
     if (selectedItems.length) {
-        const card = dom.parentWithClass(target, 'card');
+        const card = getSelectableElement(target);
         if (card) {
             const itemSelectionPanel = card.querySelector('.itemSelectionPanel');
             if (itemSelectionPanel) {
@@ -427,7 +448,7 @@ export default function (options) {
     const container = options.container;
 
     function onTapHold(e) {
-        const card = dom.parentWithClass(e.target, 'card');
+        const card = getSelectableElement(e.target);
 
         if (card) {
             showSelections(card, true);
@@ -461,7 +482,7 @@ export default function (options) {
             const element = touch.target;
 
             if (element) {
-                const card = dom.parentWithClass(element, 'card');
+                const card = getHoldTarget(element);
 
                 if (card) {
                     if (touchStartTimeout) {
@@ -507,7 +528,7 @@ export default function (options) {
         touchStartY = e.clientY || 0;
 
         const element = e.target;
-        if (!dom.parentWithClass(element, 'card')) {
+        if (!getHoldTarget(element)) {
             return;
         }
 
@@ -546,7 +567,7 @@ export default function (options) {
             return;
         }
 
-        const card = dom.parentWithClass(touchTarget, 'card');
+        const card = getSelectableElement(touchTarget);
         touchTarget = null;
 
         if (card) {

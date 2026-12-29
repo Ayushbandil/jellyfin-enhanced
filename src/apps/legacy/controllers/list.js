@@ -15,6 +15,7 @@ import LibraryMenu from 'scripts/libraryMenu';
 import { CollectionType } from '@jellyfin/sdk/lib/generated-client/models/collection-type';
 import { ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models/item-sort-by';
 import { stopMultiSelect } from 'components/multiSelect/multiSelect';
+import { canDownloadAll, downloadAsZip } from 'scripts/zipDownload';
 
 function getInitialLiveTvQuery(instance, params, startIndex = 0, limit = 300) {
     const query = {
@@ -784,6 +785,30 @@ class ItemsView {
             }
         }
 
+        function downloadAll() {
+            const currentItem = self.currentItem;
+
+            downloadAsZip({
+                itemIds: [currentItem.Id],
+                serverId: currentItem.ServerId,
+                name: currentItem.Name
+            });
+        }
+
+        function updateDownloadAllButton(item) {
+            const buttons = view.querySelectorAll('.btnDownloadAll');
+            hideOrShowAll(buttons, true);
+
+            // The download always has the whole folder, so do not offer it on a list that only shows one type
+            if (!item || params.type) return;
+
+            ServerConnections.getApiClient(item.ServerId).getCurrentUser().then(user => {
+                hideOrShowAll(buttons, !canDownloadAll(item, user));
+            }).catch(err => {
+                console.error('[list] failed to get the current user', err);
+            });
+        }
+
         function shuffle() {
             const currentItem = self.currentItem;
 
@@ -916,6 +941,8 @@ class ItemsView {
                     hideOrShowAll(view.querySelectorAll('.btnShuffle'), true);
                 }
 
+                updateDownloadAllButton(item);
+
                 if (item && playbackManager.canQueue(item)) {
                     // Show Queue button
                     hideOrShowAll(view.querySelectorAll('.btnQueue'), false);
@@ -929,6 +956,7 @@ class ItemsView {
                 bindAll(view.querySelectorAll('.btnPlay'), 'click', play);
                 bindAll(view.querySelectorAll('.btnQueue'), 'click', queue);
                 bindAll(view.querySelectorAll('.btnShuffle'), 'click', shuffle);
+                bindAll(view.querySelectorAll('.btnDownloadAll'), 'click', downloadAll);
             }
 
             self.alphaNumericShortcuts = new AlphaNumericShortcuts({

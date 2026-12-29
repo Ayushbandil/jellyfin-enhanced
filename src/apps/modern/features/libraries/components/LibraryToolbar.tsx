@@ -13,9 +13,11 @@ import { useApi } from 'hooks/useApi';
 import { useItem } from 'hooks/useItem';
 import { useUserSettings } from 'hooks/useUserSettings';
 import globalize from 'lib/globalize';
+import { canDownloadAll } from 'scripts/zipDownload';
 import type { LibraryViewSettings } from 'types/library';
 import { LibraryTab } from 'types/libraryTab';
 
+import DownloadAllButton from './DownloadAllButton';
 import FilterButton from './filter/FilterButton';
 import LibraryViewMenu from './LibraryViewMenu';
 import NewCollectionButton from './NewCollectionButton';
@@ -39,6 +41,17 @@ const MENU_ONLY_VIEWS = [
     LibraryTab.Recordings,
     LibraryTab.Schedule,
     LibraryTab.Upcoming
+];
+
+/** Views that show the main contents of a library, where downloading the whole library is what the user expects */
+const DOWNLOAD_ALL_VIEWS = [
+    LibraryTab.Albums,
+    LibraryTab.Books,
+    LibraryTab.Folders,
+    LibraryTab.Mixed,
+    LibraryTab.Movies,
+    LibraryTab.MusicVideos,
+    LibraryTab.Series
 ];
 
 const LibraryToolbar: FC = () => {
@@ -218,6 +231,10 @@ const LibraryToolbar: FC = () => {
                                         hasFilters={hasFilters}
                                         isTextVisible={isSmallScreen && !isBtnPlayAllEnabled && !isBtnShuffleEnabled}
                                     />
+                                )}
+
+                                {item && !hasFilters && DOWNLOAD_ALL_VIEWS.includes(viewType) && canDownloadAll(item, user) && (
+                                    <DownloadAllButton item={item} />
                                 )}
                             </ButtonGroup>
 
