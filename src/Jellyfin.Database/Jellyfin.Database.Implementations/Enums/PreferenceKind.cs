@@ -68,5 +68,10 @@ public enum PreferenceKind
     /// <summary>
     /// A list of allowed tags.
     /// </summary>
-    AllowedTags = 12
+    AllowedTags = 12,
+
+    /// <summary>
+    /// How many GB of uploads can wait. The number is far from Jellyfin's own, so that a later version can't give it another meaning.
+    /// </summary>
+    UploadLimitGigabytes = 10001
 }

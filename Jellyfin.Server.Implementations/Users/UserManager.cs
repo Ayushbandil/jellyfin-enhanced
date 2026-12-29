@@ -506,6 +506,8 @@ namespace Jellyfin.Server.Implementations.Users
                     EnableVideoPlaybackTranscoding = user.HasPermission(PermissionKind.EnableVideoPlaybackTranscoding),
                     EnableContentDeletion = user.HasPermission(PermissionKind.EnableContentDeletion),
                     EnableContentDownloading = user.HasPermission(PermissionKind.EnableContentDownloading),
+                    EnableContentUploading = user.HasPermission(PermissionKind.EnableContentUploading),
+                    UploadLimitGigabytes = user.GetPreferenceValues<int>(PreferenceKind.UploadLimitGigabytes).DefaultIfEmpty(50).First(),
                     EnableSyncTranscoding = user.HasPermission(PermissionKind.EnableSyncTranscoding),
                     EnableMediaConversion = user.HasPermission(PermissionKind.EnableMediaConversion),
                     EnableAllChannels = user.HasPermission(PermissionKind.EnableAllChannels),
@@ -873,7 +875,9 @@ namespace Jellyfin.Server.Implementations.Users
                     user.RemoteClientBitrateLimit = policy.RemoteClientBitrateLimit;
                     user.AuthenticationProviderId = policy.AuthenticationProviderId;
                     user.PasswordResetProviderId = policy.PasswordResetProviderId;
-                    user.InvalidLoginAttemptCount = policy.InvalidLoginAttemptCount;
+                    // Start from zero after an unlock, or one more wrong password would lock the account again
+                    var isUnlocked = user.HasPermission(PermissionKind.IsDisabled) && !policy.IsDisabled;
+                    user.InvalidLoginAttemptCount = isUnlocked ? 0 : policy.InvalidLoginAttemptCount;
                     user.LoginAttemptsBeforeLockout = maxLoginAttempts;
                     user.MaxActiveSessions = policy.MaxActiveSessions;
                     user.SyncPlayAccess = policy.SyncPlayAccess;
@@ -889,6 +893,8 @@ namespace Jellyfin.Server.Implementations.Users
                     user.SetPermission(PermissionKind.EnableVideoPlaybackTranscoding, policy.EnableVideoPlaybackTranscoding);
                     user.SetPermission(PermissionKind.EnableContentDeletion, policy.EnableContentDeletion);
                     user.SetPermission(PermissionKind.EnableContentDownloading, policy.EnableContentDownloading);
+                    user.SetPermission(PermissionKind.EnableContentUploading, policy.EnableContentUploading);
+                    user.SetPreference(PreferenceKind.UploadLimitGigabytes, new[] { Math.Max(0, policy.UploadLimitGigabytes) });
                     user.SetPermission(PermissionKind.EnableSyncTranscoding, policy.EnableSyncTranscoding);
                     user.SetPermission(PermissionKind.EnableMediaConversion, policy.EnableMediaConversion);
                     user.SetPermission(PermissionKind.EnableAllChannels, policy.EnableAllChannels);

@@ -55,6 +55,7 @@ namespace MediaBrowser.Controller.Providers
                         entries = [];
                     }
 
+                    entries = Library.UploadOverlay.Merge(p, entries, state.FileSystem);
                     Interlocked.Add(ref state.Service._recordCount, entries.Length + 1);
                     return entries;
                 },

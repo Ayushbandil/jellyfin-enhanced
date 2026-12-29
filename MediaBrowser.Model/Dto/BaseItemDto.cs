@@ -137,6 +137,16 @@ namespace MediaBrowser.Model.Dto
         public bool? EnableMediaSourceDisplay { get; set; }
 
         /// <summary>
+        /// Gets or sets the name of the uploader, for an upload that is not in the library folder yet.
+        /// </summary>
+        public string UnsyncedUploader { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether browsers can't show the original photo, so that they need a converted image.
+        /// </summary>
+        public bool? NeedsPreview { get; set; }
+
+        /// <summary>
         /// Gets or sets the official rating.
         /// </summary>
         /// <value>The official rating.</value>

@@ -154,6 +154,11 @@ namespace Emby.Server.Implementations.IO
                 }
             }
 
+            if (UploadOverlay.IsAvailable)
+            {
+                pathsToWatch.Add(UploadOverlay.Base!);
+            }
+
             foreach (var path in pathsToWatch)
             {
                 StartWatchingPath(path);
@@ -380,11 +385,12 @@ namespace Emby.Server.Implementations.IO
                 return;
             }
 
-            if (IgnorePatterns.ShouldIgnore(path))
+            if (IgnorePatterns.ShouldIgnore(path) || (UploadOverlay.IsUpload(path) && UploadOverlay.IsSameOrUnder(path, UploadOverlay.StagingPath)))
             {
                 return;
             }
 
+            path = UploadOverlay.ToLibraryPath(path);
             var fileInfo = _fileSystem.GetFileSystemInfo(path);
             if (_dotIgnoreIgnoreRule.ShouldIgnore(fileInfo, null))
             {

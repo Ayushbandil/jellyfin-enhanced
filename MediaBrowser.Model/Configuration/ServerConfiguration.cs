@@ -288,4 +288,19 @@ public class ServerConfiguration : BaseApplicationConfiguration
     /// Gets or sets a value indicating whether old authorization methods are allowed.
     /// </summary>
     public bool EnableLegacyAuthorization { get; set; }
+
+    /// <summary>
+    /// Gets or sets the folder where uploads wait until someone moves them into the library. Uploads are off if it is empty.
+    /// </summary>
+    public string UploadsPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the free space, in GB, that uploads always leave on the drive.
+    /// </summary>
+    public int UploadMinFreeSpaceGigabytes { get; set; } = 50;
+
+    /// <summary>
+    /// Gets or sets the size limit of one uploaded file, in GB.
+    /// </summary>
+    public int UploadMaxFileGigabytes { get; set; } = 20;
 }

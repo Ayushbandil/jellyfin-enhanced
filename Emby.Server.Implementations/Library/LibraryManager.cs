@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using BitFaster.Caching.Lru;
@@ -194,6 +195,15 @@ namespace Emby.Server.Implementations.Library
             _externalDataManagerFactory = externalDataManagerFactory;
 
             RecordConfigurationValues(_configurationManager.Configuration);
+            try
+            {
+                UploadOverlay.Configure(_configurationManager.Configuration.UploadsPath, Path.Combine(_configurationManager.ApplicationPaths.DataPath, "uploads.json"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
+            {
+                // Everything else must still work
+                _logger.LogError(ex, "Uploads are not available, because the uploads folder {Path} can't be used", _configurationManager.Configuration.UploadsPath);
+            }
         }
 
         /// <summary>
@@ -422,6 +432,11 @@ namespace Emby.Server.Implementations.Library
         {
             ArgumentNullException.ThrowIfNull(item);
 
+            if (options.DeleteFileLocation && item.IsFolder && !string.IsNullOrEmpty(item.Path) && UploadOverlay.HasUploads(item.Path))
+            {
+                throw new ArgumentException("This folder has uploads that are not in the library yet");
+            }
+
             if (item.SourceType == SourceType.Channel)
             {
                 if (options.DeleteFromExternalProvider)
@@ -585,7 +600,9 @@ namespace Emby.Server.Implementations.Library
                 // Add this flag to GetDeletePaths if required in the future
                 var isRequiredForDelete = true;
 
-                foreach (var fileSystemInfo in item.GetDeletePaths())
+                // An upload is always exactly one file
+                var deletePaths = UploadOverlay.IsUpload(item.Path) ? [_fileSystem.GetFileSystemInfo(item.Path!)] : item.GetDeletePaths();
+                foreach (var fileSystemInfo in deletePaths)
                 {
                     DeleteItemPath(item, isRequiredForDelete, fileSystemInfo);
 
@@ -798,6 +815,8 @@ namespace Emby.Server.Implementations.Library
         {
             ArgumentException.ThrowIfNullOrEmpty(key);
             ArgumentNullException.ThrowIfNull(type);
+
+            key = UploadOverlay.ToIdPath(key);
 
             string programDataPath = _configurationManager.ApplicationPaths.ProgramDataPath;
             if (key.StartsWith(programDataPath, StringComparison.Ordinal))
@@ -1081,7 +1100,7 @@ namespace Emby.Server.Implementations.Library
                 {
                     result = ResolvePath(file, directoryService, resolvers, parent, collectionType, libraryOptions);
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not UploadsUnavailableException)
                 {
                     _logger.LogError(ex, "Error resolving path {Path}", file.FullName);
                 }

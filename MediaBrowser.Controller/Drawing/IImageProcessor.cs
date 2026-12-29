@@ -51,6 +51,13 @@ namespace MediaBrowser.Controller.Drawing
         string GetImageBlurHash(string path);
 
         /// <summary>
+        /// Gets an image that can be decoded: a converted copy for a photo that needs one, or else the image itself.
+        /// </summary>
+        /// <param name="path">Path to the image file.</param>
+        /// <returns>The path of the image to read.</returns>
+        string GetReadableImage(string path);
+
+        /// <summary>
         /// Gets the blurhash of the image.
         /// </summary>
         /// <param name="path">Path to the image file.</param>

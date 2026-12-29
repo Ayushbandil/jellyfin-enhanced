@@ -877,6 +877,12 @@ namespace MediaBrowser.Controller.Entities
 
         public virtual bool IsAuthorizedToDelete(User user, List<Folder> allCollectionFolders)
         {
+            // Uploaders can take back their uploads until these are moved into the library
+            if (UploadOverlay.IsUploadOf(Path, user.Id))
+            {
+                return true;
+            }
+
             if (user.HasPermission(PermissionKind.EnableContentDeletion))
             {
                 return true;
@@ -1542,6 +1548,11 @@ namespace MediaBrowser.Controller.Entities
         /// <returns>true if a provider reports we changed.</returns>
         public async Task<ItemUpdateType> RefreshMetadata(MetadataRefreshOptions options, CancellationToken cancellationToken)
         {
+            if (UploadOverlay.IsUpload(Path) && !UploadOverlay.IsAvailable)
+            {
+                return ItemUpdateType.None;
+            }
+
             var requiresSave = false;
 
             if (SupportsOwnedItems)
@@ -1648,6 +1659,9 @@ namespace MediaBrowser.Controller.Entities
             {
                 return false;
             }
+
+            // Waiting uploads belong where they are shown
+            path = UploadOverlay.ToLibraryPath(path);
 
             return LibraryManager.GetUserRootFolder().Children
                 .OfType<CollectionFolder>()
@@ -1808,6 +1822,20 @@ namespace MediaBrowser.Controller.Entities
             return list;
         }
 
+        /// <summary>
+        /// Points the item, and any image that is the file itself or beside it, at a new path.
+        /// </summary>
+        /// <param name="newPath">The new path.</param>
+        public void MoveTo(string newPath)
+        {
+            foreach (var image in ImageInfos.Where(i => string.Equals(i.Path, Path, StringComparison.OrdinalIgnoreCase)))
+            {
+                image.Path = newPath;
+            }
+
+            Path = newPath;
+        }
+
         internal virtual ItemUpdateType UpdateFromResolvedItem(BaseItem newItem)
         {
             var updateType = ItemUpdateType.None;
@@ -1815,6 +1843,12 @@ namespace MediaBrowser.Controller.Entities
             if (IsInMixedFolder != newItem.IsInMixedFolder)
             {
                 IsInMixedFolder = newItem.IsInMixedFolder;
+                updateType |= ItemUpdateType.MetadataImport;
+            }
+
+            if (!string.Equals(Path, newItem.Path, StringComparison.Ordinal))
+            {
+                MoveTo(newItem.Path);
                 updateType |= ItemUpdateType.MetadataImport;
             }
 
@@ -2464,7 +2498,7 @@ namespace MediaBrowser.Controller.Entities
                     continue;
                 }
 
-                if (File.Exists(imageInfo.Path))
+                if (File.Exists(imageInfo.Path) || (UploadOverlay.IsUpload(imageInfo.Path) && !UploadOverlay.IsAvailable))
                 {
                     continue;
                 }
