@@ -32,6 +32,7 @@ function hideSelections() {
     if (selectionCommandsPanel) {
         selectionCommandsPanel.parentNode.removeChild(selectionCommandsPanel);
         currentSelectionCommandsPanel = null;
+        document.body.classList.remove('isMultiSelectActive');
 
         selectedItems = [];
         selectedElements = [];
@@ -142,6 +143,7 @@ function showSelectionCommands() {
         selectionCommandsPanel.classList.add('selectionCommandsPanel');
 
         document.body.appendChild(selectionCommandsPanel);
+        document.body.classList.add('isMultiSelectActive');
         currentSelectionCommandsPanel = selectionCommandsPanel;
 
         let html = '';

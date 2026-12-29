@@ -42,3 +42,11 @@
 .btnSelectionPanelOptions {
     margin-left: auto;
 }
+
+// The selection bar is the only menu while items are selected. The buttons keep their space so that the items don't move.
+.isMultiSelectActive .itemsViewSettingsContainer,
+.isMultiSelectActive .libraryToolbar,
+.withMultiSelect .cardOverlayContainer,
+.withMultiSelect [data-action="menu"] {
+    visibility: hidden;
+}
