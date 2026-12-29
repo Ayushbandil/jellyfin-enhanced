@@ -450,18 +450,36 @@ class UploadManager {
     }
 
     /** Keeps the screen on, because phones stop uploads when it turns off. */
-    async updateWakeLock() {
-        const isNeeded = !this.isPaused && this.hasWork();
-        try {
+    updateWakeLock() {
+        // One at a time, or a lock that arrives after a short upload would never be released
+        this.wakeLockUpdate = (this.wakeLockUpdate || Promise.resolve()).then(async () => {
+            const isNeeded = !this.isPaused && this.hasWork();
             if (isNeeded && (!this.wakeLock || this.wakeLock.released) && document.visibilityState === 'visible') {
                 this.wakeLock = await navigator.wakeLock?.request('screen');
             } else if (!isNeeded && this.wakeLock) {
-                await this.wakeLock.release();
+                const wakeLock = this.wakeLock;
                 this.wakeLock = null;
+                await wakeLock.release();
             }
-        } catch (err) {
+        }).catch(err => {
             console.debug('[uploads] the screen can turn off', err);
+        });
+    }
+
+    /** Continues right away when the connection or the page is back. */
+    resume() {
+        let hasFailed = false;
+        for (const entry of this.entries) {
+            if (entry.isRetrying) {
+                entry.wake?.();
+            } else if (entry.status === Status.Failed && !entry.error) {
+                entry.status = Status.Waiting;
+                hasFailed = true;
+            }
         }
+
+        if (hasFailed) this.run();
+        this.updateWakeLock();
     }
 
     async upload(entry) {
@@ -486,7 +504,7 @@ class UploadManager {
                 }
 
                 if (err.code === 'Duplicate') {
-                    if (entry.id && entry.sent >= entry.size) {
+                    if (entry.id) {
                         // It arrived, only the answer was lost
                         this.setDone(entry);
                         return;
@@ -803,5 +821,6 @@ class UploadManager {
 export const uploadManager = new UploadManager();
 
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') uploadManager.updateWakeLock();
+    if (document.visibilityState === 'visible') uploadManager.resume();
 });
+window.addEventListener('online', () => uploadManager.resume());
