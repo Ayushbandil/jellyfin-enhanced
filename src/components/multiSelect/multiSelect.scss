@@ -43,10 +43,14 @@
     margin-left: auto;
 }
 
-// The selection bar is the only menu while items are selected. The buttons keep their space so that the items don't move.
+// The selection bar is the only menu while items are selected, and the items must not be replaced by a filter or another page.
+// The controls keep their space so that the items don't move. The alphabet has an inline style.
 .isMultiSelectActive .itemsViewSettingsContainer,
 .isMultiSelectActive .libraryToolbar,
+.isMultiSelectActive .paging,
+.isMultiSelectActive .alphaPicker,
+.isMultiSelectActive .alphaPicker-fixed-right,
 .withMultiSelect .cardOverlayContainer,
 .withMultiSelect [data-action="menu"] {
-    visibility: hidden;
+    visibility: hidden !important;
 }

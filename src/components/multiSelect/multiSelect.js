@@ -3,6 +3,7 @@ import { BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models/base-ite
 import { AppFeature } from 'constants/appFeature';
 import { EventType } from 'constants/eventType';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
+import { history } from 'RootAppRouter';
 import Events from 'utils/events';
 
 import browser from '../../scripts/browser';
@@ -21,6 +22,9 @@ import { getSelectableElement, SELECTABLE_SELECTOR } from './selectable';
 let selectedItems = [];
 let selectedElements = [];
 let currentSelectionCommandsPanel;
+let unlistenHistory;
+
+const getCurrentPath = () => history.location.pathname + history.location.search;
 
 /** Holding the drag handle of a list row moves the row, so it must not start a selection. */
 function getHoldTarget(element) {
@@ -33,6 +37,8 @@ function hideSelections() {
         selectionCommandsPanel.parentNode.removeChild(selectionCommandsPanel);
         currentSelectionCommandsPanel = null;
         document.body.classList.remove('isMultiSelectActive');
+        unlistenHistory?.();
+        unlistenHistory = null;
 
         selectedItems = [];
         selectedElements = [];
@@ -145,6 +151,12 @@ function showSelectionCommands() {
         document.body.appendChild(selectionCommandsPanel);
         document.body.classList.add('isMultiSelectActive');
         currentSelectionCommandsPanel = selectionCommandsPanel;
+
+        // React pages don't trigger viewbeforehide. Opening a dialog also updates the history, but keeps the path.
+        const path = getCurrentPath();
+        unlistenHistory = history.listen(() => {
+            if (getCurrentPath() !== path) hideSelections();
+        });
 
         let html = '';
 
