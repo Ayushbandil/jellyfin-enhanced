@@ -106,6 +106,16 @@ public class SystemController : BaseJellyfinApiController
         => _appHost.Name;
 
     /// <summary>
+    /// Returns a hello world greeting from the server.
+    /// </summary>
+    /// <response code="200">Greeting retrieved.</response>
+    /// <returns>The greeting.</returns>
+    [HttpGet("Hello")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult<string> GetHello()
+        => $"Hello world from {_appHost.FriendlyName}, running Jellyfin {_appHost.ApplicationVersionString}";
+
+    /// <summary>
     /// Restarts the application.
     /// </summary>
     /// <response code="204">Server restarted.</response>
