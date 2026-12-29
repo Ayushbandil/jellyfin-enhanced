@@ -1185,6 +1185,7 @@
     "MessageContactAdminToResetPassword": "Please contact your system administrator to reset your password.",
     "MessageCreateAccountAt": "Create an account at {0}",
     "MessageDeleteTaskTrigger": "Are you sure you wish to delete this task trigger?",
+    "MessageDownloadFilesMissing": "The files can't be downloaded right now. If they are on an external drive, check that it is connected.",
     "MessageDownloadQueued": "Download queued.",
     "MessageEnablingOptionLongerScans": "Enabling this option may result in significantly longer library scans.",
     "MessageFileReadError": "There was an error reading the file. Please try again.",

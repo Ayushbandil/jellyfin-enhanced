@@ -106,7 +106,7 @@ export async function downloadAsZip({ itemIds, serverId, name }) {
     }
 
     if (!info.FileCount) {
-        await alert(globalize.translate('MessageNothingToDownload'));
+        await alert(globalize.translate(info.SkippedCount ? 'MessageDownloadFilesMissing' : 'MessageNothingToDownload'));
         return false;
     }
 
