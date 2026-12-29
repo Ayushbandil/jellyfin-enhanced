@@ -1617,7 +1617,9 @@ namespace MediaBrowser.Controller.Entities
                         userCollectionFolderIds = user.GetPreferenceValues<Guid>(PreferenceKind.EnabledFolders);
                     }
 
-                    if (!itemCollectionFolders.Any(userCollectionFolderIds.Contains))
+                    var accessibleIds = userCollectionFolderIds.ToHashSet();
+                    if (!itemCollectionFolders.Any(accessibleIds.Contains)
+                        && !IsInsideLibraryLocation(parents, accessibleIds))
                     {
                         return false;
                     }
@@ -1625,6 +1627,33 @@ namespace MediaBrowser.Controller.Entities
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Checks whether this item is stored inside one of the given libraries.
+        /// When the folder of one library is inside the folder of another, an item has a single parent chain,
+        /// which leads to only one of them. The item still belongs to both, so compare the paths as well.
+        /// </summary>
+        /// <param name="parents">The parents of this item, closest first.</param>
+        /// <param name="libraryIds">The ids of the libraries to check.</param>
+        /// <returns><c>true</c> if the item is inside one of the libraries, else <c>false</c>.</returns>
+        private bool IsInsideLibraryLocation(List<BaseItem> parents, HashSet<Guid> libraryIds)
+        {
+            // Items without a path of their own, such as virtual seasons, are located where their closest parent is
+            var path = string.IsNullOrEmpty(Path)
+                ? parents.Select(i => i.Path).FirstOrDefault(i => !string.IsNullOrEmpty(i))
+                : Path;
+
+            if (string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+
+            return LibraryManager.GetUserRootFolder().Children
+                .OfType<CollectionFolder>()
+                .Where(i => libraryIds.Contains(i.Id))
+                .SelectMany(i => i.PhysicalLocations.Where(l => !string.IsNullOrEmpty(l) && !FileSystem.AreEqual(l, i.Path)))
+                .Any(i => FileSystem.AreEqual(i, path) || FileSystem.ContainsSubPath(i, path));
         }
 
         public void SetParent(Folder parent)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -55,6 +56,50 @@ public class ZipDownloadHelperTests
         {
             dir.Delete(true);
         }
+    }
+
+    [Fact]
+    public void AddUnknownFiles_AddsPhotosNamedLikeAVideoAndCountsOthers()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string[] names = ["VID_1.mp4", "VID_1.jpg", "VID_10.HEIC", "cover.jpg", "notes.docx", ".hidden.jpg", "Thumbs.db", "Private.mp4", "Private.jpg"];
+            foreach (var name in names)
+            {
+                File.WriteAllText(Path.Combine(dir.FullName, name), name);
+            }
+
+            var zip = new ZipDownloadHelper(NullLogger.Instance);
+            zip.AddUnknownFiles(
+                "Trip/",
+                dir.FullName,
+                new HashSet<string> { Path.Combine(dir.FullName, "VID_1.mp4") },
+                () => [Path.Combine(dir.FullName, "Private.mp4")]);
+
+            Assert.Equal(["Trip/cover.jpg", "Trip/VID_1.jpg", "Trip/VID_10.HEIC"], zip.Files.Select(f => f.EntryName));
+            Assert.Equal(1, zip.SkippedCount);
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void GetSubfolder_KeepsFoldersBelowTheParent()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "Movies");
+        var other = Path.Combine(Path.GetTempPath(), "More movies");
+        var zip = new ZipDownloadHelper(NullLogger.Instance);
+        string Get(params string[] path) => zip.GetSubfolder("Movies/", [root, other], Path.Combine(path));
+
+        Assert.Equal("Movies/", Get(root, "Film.mkv"));
+        Assert.Equal("Movies/Film/", Get(root, "Film", "Film.mkv"));
+        Assert.Equal("Movies/Film/", Get(root, "Film", "Film 2.mkv"));
+        Assert.Equal("Movies/Film (2)/", Get(other, "Film", "Film.mkv"));
+        Assert.Equal("Movies/A/B/", Get(root, "A", "B", "Film.mkv"));
+        Assert.Equal("Movies/", Get(Path.GetTempPath(), "Elsewhere", "Film.mkv"));
     }
 
     private static string Read(ZipArchiveEntry entry)

@@ -781,7 +781,7 @@ public class LibraryController : BaseJellyfinApiController
         return new ZipDownloadInfoDto
         {
             FileCount = fileCount,
-            SkippedCount = zip.Skipped.Count + missingCount,
+            SkippedCount = zip.SkippedCount + missingCount,
             TotalSize = totalSize
         };
     }
