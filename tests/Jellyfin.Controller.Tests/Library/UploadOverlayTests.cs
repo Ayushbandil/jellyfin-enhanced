@@ -49,7 +49,9 @@ public sealed class UploadOverlayTests : IDisposable
         var other = Path.Combine(_root, "other", "Photos");
         GetUploadFolder(_library, _library, other);
 
-        Assert.Equal(Path.Combine(_uploads, "ash", "Photos (2)"), GetUploadFolder(other, _library, other));
+        // Windows tells them apart by the drive first
+        var expected = OperatingSystem.IsWindows() ? $"Photos ({Path.GetPathRoot(other)![0]})" : "Photos (2)";
+        Assert.Equal(Path.Combine(_uploads, "ash", expected), GetUploadFolder(other, _library, other));
     }
 
     [Theory]
