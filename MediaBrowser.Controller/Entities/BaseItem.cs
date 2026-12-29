@@ -2639,17 +2639,28 @@ namespace MediaBrowser.Controller.Entities
 
         protected List<FileSystemMetadata> GetLocalMetadataFilesToDelete()
         {
-            if (IsFolder || !IsInMixedFolder)
+            var isHomeVideo = GetType() == typeof(Video);
+            if (IsFolder || (!IsInMixedFolder && !isHomeVideo))
             {
                 return [];
             }
 
             var filename = System.IO.Path.GetFileNameWithoutExtension(Path);
 
-            return FileSystem.GetFiles(System.IO.Path.GetDirectoryName(Path), _supportedExtensions, false, false)
-                .Where(i => System.IO.Path.GetFileNameWithoutExtension(i.FullName).StartsWith(filename, StringComparison.OrdinalIgnoreCase))
+            // An image next to a home video can be somebody's photo
+            var extensions = isHomeVideo
+                ? _supportedExtensions.Except(SupportedImageExtensions, StringComparer.OrdinalIgnoreCase).ToList()
+                : _supportedExtensions;
+
+            return FileSystem.GetFiles(System.IO.Path.GetDirectoryName(Path), extensions, false, false)
+                .Where(i => BelongsTo(System.IO.Path.GetFileNameWithoutExtension(i.FullName), filename))
                 .ToList();
         }
+
+        // "Film.en" and "Film-poster" belong to "Film", "Film 2" does not
+        private static bool BelongsTo(string name, string mediaName)
+            => name.StartsWith(mediaName, StringComparison.OrdinalIgnoreCase)
+                && (name.Length == mediaName.Length || name[mediaName.Length] is '.' or '-');
 
         public bool AllowsMultipleImages(ImageType type)
         {

@@ -726,7 +726,8 @@ namespace MediaBrowser.Controller.Entities
 
         public override IEnumerable<FileSystemMetadata> GetDeletePaths()
         {
-            if (!IsInMixedFolder)
+            // A home video can share its folder with photos and other files, so only movies and the like take their folder with them
+            if (!IsInMixedFolder && GetType() != typeof(Video))
             {
                 return new[]
                 {
