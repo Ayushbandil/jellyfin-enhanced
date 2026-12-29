@@ -36,8 +36,10 @@ using MediaBrowser.Model.Net;
 using MediaBrowser.Model.Querying;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using Microsoft.Net.Http.Headers;
 
 namespace Jellyfin.Api.Controllers;
 
@@ -721,6 +723,69 @@ public class LibraryController : BaseJellyfinApiController
     }
 
     /// <summary>
+    /// Downloads items as a single zip archive. Folders include everything below them.
+    /// </summary>
+    /// <param name="ids">The item ids, comma delimited.</param>
+    /// <response code="200">Zip archive returned.</response>
+    /// <response code="400">No user, or no item ids given.</response>
+    /// <response code="404">Item not found, or nothing to download.</response>
+    /// <returns>The zip archive.</returns>
+    [HttpGet("Items/Download/Zip")]
+    [Authorize(Policy = Policies.Download)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesFile("application/zip")]
+    public Task<ActionResult> GetZipDownload([FromQuery, Required] string ids)
+        => DownloadZipAsync(ids);
+
+    /// <summary>
+    /// Downloads items as a single zip archive. Same as the GET request, for selections that are too long for a URL.
+    /// </summary>
+    /// <param name="ids">The item ids, comma delimited.</param>
+    /// <response code="200">Zip archive returned.</response>
+    /// <response code="400">No user, or no item ids given.</response>
+    /// <response code="404">Item not found, or nothing to download.</response>
+    /// <returns>The zip archive.</returns>
+    [HttpPost("Items/Download/Zip")]
+    [Authorize(Policy = Policies.Download)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesFile("application/zip")]
+    public Task<ActionResult> PostZipDownload([FromForm, Required] string ids)
+        => DownloadZipAsync(ids);
+
+    /// <summary>
+    /// Gets the number of files and the total size of a zip download, without starting it.
+    /// </summary>
+    /// <param name="ids">The item ids, comma delimited.</param>
+    /// <response code="200">Information returned.</response>
+    /// <response code="400">No user, or no item ids given.</response>
+    /// <response code="404">Item not found.</response>
+    /// <returns>The number of files and their total size.</returns>
+    [HttpPost("Items/Download/Zip/Info")]
+    [Authorize(Policy = Policies.Download)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<ZipDownloadInfoDto> GetZipDownloadInfo([FromForm, Required] string ids)
+    {
+        var error = TryCreateZipDownload(ids, out _, out _, out var zip);
+        if (error is not null)
+        {
+            return error;
+        }
+
+        return new ZipDownloadInfoDto
+        {
+            FileCount = zip.Files.Count,
+            SkippedCount = zip.Skipped.Count,
+            TotalSize = zip.GetTotalSize()
+        };
+    }
+
+    /// <summary>
     /// Gets the collections that include the specified item.
     /// </summary>
     /// <param name="itemId">The item id.</param>
@@ -992,6 +1057,99 @@ public class LibraryController : BaseJellyfinApiController
             ? _libraryManager.GetUserRootFolder().GetChildren(user, true)
                 .FirstOrDefault(i => i.PhysicalLocations.Contains(item.Path))
             : item;
+    }
+
+    private ActionResult? TryCreateZipDownload(string ids, out User? user, out List<BaseItem> items, out ZipDownloadHelper zip)
+    {
+        items = [];
+        zip = new ZipDownloadHelper(_logger);
+        user = _userManager.GetUserById(User.GetUserId());
+        if (user is null)
+        {
+            return BadRequest("A user is required");
+        }
+
+        var itemIds = new HashSet<Guid>();
+        foreach (var value in ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Guid.TryParse(value, out var itemId))
+            {
+                return BadRequest("Invalid item id");
+            }
+
+            itemIds.Add(itemId);
+        }
+
+        if (itemIds.Count == 0)
+        {
+            return BadRequest("No item ids given");
+        }
+
+        foreach (var itemId in itemIds)
+        {
+            var item = _libraryManager.GetItemById<BaseItem>(itemId, user);
+            if (item is null)
+            {
+                return NotFound();
+            }
+
+            items.Add(item);
+        }
+
+        foreach (var item in items)
+        {
+            zip.AddItem(item, user);
+        }
+
+        return null;
+    }
+
+    private async Task<ActionResult> DownloadZipAsync(string ids)
+    {
+        var error = TryCreateZipDownload(ids, out var user, out var items, out var zip);
+        if (error is not null || user is null)
+        {
+            return error ?? BadRequest();
+        }
+
+        if (zip.Files.Count == 0)
+        {
+            return NotFound("Nothing to download");
+        }
+
+        foreach (var item in items)
+        {
+            await LogDownloadAsync(item, user).ConfigureAwait(false);
+        }
+
+        var disposition = new ContentDispositionHeaderValue("attachment");
+        disposition.SetHttpFileName((items.Count == 1 ? ZipDownloadHelper.GetSafeName(items[0].Name) : "Jellyfin download") + ".zip");
+        Response.Headers.ContentDisposition = disposition.ToString();
+        Response.ContentType = "application/zip";
+
+        // ZipArchive still writes a few bytes synchronously when an entry is closed, even when it is used asynchronously.
+        var bodyControl = HttpContext.Features.Get<IHttpBodyControlFeature>();
+        if (bodyControl is not null)
+        {
+            bodyControl.AllowSynchronousIO = true;
+        }
+
+        try
+        {
+            await zip.WriteAsync(Response.Body, HttpContext.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            if (!HttpContext.RequestAborted.IsCancellationRequested)
+            {
+                _logger.LogError(ex, "Zip download failed");
+            }
+
+            // The response has already started. Closing the connection is the only way to tell the client that the file is incomplete.
+            HttpContext.Abort();
+        }
+
+        return new EmptyResult();
     }
 
     private async Task LogDownloadAsync(BaseItem item, User user)
