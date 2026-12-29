@@ -80,9 +80,9 @@ function getConfirmOptions({ FileCount, SkippedCount, TotalSize }, name) {
  * Shows the size and asks if the download should start.
  * @returns {Promise<string|null>} 'zip', 'files', or null if the user cancels.
  */
-async function askHowToSave(info, name, canSaveFiles) {
+async function askHowToSave(info, name, separateCount) {
     try {
-        if (!canSaveFiles) {
+        if (!separateCount) {
             await confirm(getConfirmOptions(info, name));
             return 'zip';
         }
@@ -100,7 +100,7 @@ async function askHowToSave(info, name, canSaveFiles) {
             title: name || globalize.translate('Download'),
             text: lines.join('. '),
             items: [
-                { name: globalize.translate('DownloadSeparateFiles'), id: 'files', icon: 'photo_library' },
+                { name: globalize.translate(separateCount === 1 ? 'DownloadSeparateFile' : 'DownloadSeparateFiles', separateCount), id: 'files', icon: 'photo_library' },
                 { name: globalize.translate('DownloadOneZip'), id: 'zip', icon: 'folder_zip' }
             ]
         }) || null;
@@ -146,7 +146,7 @@ export async function downloadAsZip({ itemIds, serverId, name }) {
     }
 
     const files = await getSeparateFiles(serverId, itemIds, info.FileCount);
-    const choice = await askHowToSave(info, name, !!files);
+    const choice = await askHowToSave(info, name, files?.length);
     if (!choice) return false;
 
     if (choice === 'files') {
@@ -154,7 +154,7 @@ export async function downloadAsZip({ itemIds, serverId, name }) {
         return true;
     }
 
-    if (isAndroidApp()) {
+    if (isAndroidApp() && itemIds.length > MAX_IDS_IN_URL) {
         openDownloadPage(serverId, itemIds, 'zip');
         return true;
     }
@@ -167,7 +167,8 @@ export async function downloadAsZip({ itemIds, serverId, name }) {
             itemId: itemIds[0],
             serverId,
             title,
-            filename: `${title}.zip`
+            filename: `${title}.zip`,
+            isZip: true
         }]);
     } else {
         submitForm(api.getUri('/Items/Download/Zip', authorization), ids);

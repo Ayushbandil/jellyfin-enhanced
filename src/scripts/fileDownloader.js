@@ -9,8 +9,8 @@ import shell from './shell';
 export function download(items) {
     if (items.length === 1 && isAndroidApp()) {
         // The app hides its files from the gallery, the browser saves them in the Downloads folder
-        const [ { itemId, serverId } ] = items;
-        shell.openUrl(getLibraryApi(ServerConnections.getApi(serverId)).getDownloadUrl({ itemId }));
+        const [ { itemId, serverId, isZip, url } ] = items;
+        shell.openUrl(isZip ? url : getLibraryApi(ServerConnections.getApi(serverId)).getDownloadUrl({ itemId }));
         return;
     }
 

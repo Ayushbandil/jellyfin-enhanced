@@ -9,6 +9,9 @@ import shell from './shell';
 /** More files than this are only offered as one ZIP file. */
 const MAX_SEPARATE_FILES = 100;
 
+/** Movies and episodes can have other files, such as subtitles, that only the ZIP file includes. */
+const GALLERY_TYPES = [ 'Photo', 'Video' ];
+
 /**
  * The Android app downloads single files into a folder that the gallery does not show, and ignores folders and selections.
  * The browser saves everything in the Downloads folder.
@@ -40,7 +43,8 @@ export function openDownloadPage(serverId, ids, type) {
  * @returns {Promise<string[]|null>} The files, or null if they can't be saved one by one.
  */
 export async function getSeparateFiles(serverId, itemIds, fileCount) {
-    if (!canSaveSeparateFiles() || fileCount > MAX_SEPARATE_FILES || itemIds.length > MAX_SEPARATE_FILES) return null;
+    // The ZIP file can also have a poster and more for each video
+    if (!canSaveSeparateFiles() || fileCount > 5 * MAX_SEPARATE_FILES || itemIds.length > MAX_SEPARATE_FILES) return null;
 
     try {
         const apiClient = ServerConnections.getApiClient(serverId);
@@ -48,7 +52,7 @@ export async function getSeparateFiles(serverId, itemIds, fileCount) {
         const selected = (await apiClient.getItems(userId, { Ids: itemIds.join(',') })).Items;
         if (selected.length !== itemIds.length) return null;
 
-        const files = new Set(selected.filter(item => !item.IsFolder).map(item => item.Id));
+        const files = selected.filter(item => !item.IsFolder);
         for (const folder of selected.filter(item => item.IsFolder)) {
             const { Items } = await apiClient.getItems(userId, {
                 ParentId: folder.Id,
@@ -56,11 +60,12 @@ export async function getSeparateFiles(serverId, itemIds, fileCount) {
                 MediaTypes: 'Photo,Video',
                 Limit: MAX_SEPARATE_FILES + 1
             });
-            for (const item of Items) files.add(item.Id);
+            files.push(...Items);
         }
 
-        // Movies can have other files, such as subtitles, that only the ZIP file includes
-        return files.size === fileCount ? Array.from(files) : null;
+        const ids = new Set(files.map(item => item.Id));
+        const canSave = ids.size > 0 && ids.size <= MAX_SEPARATE_FILES && files.every(item => GALLERY_TYPES.includes(item.Type));
+        return canSave ? Array.from(ids) : null;
     } catch (err) {
         console.error('[phoneDownload] failed to list the files', err);
         return null;
