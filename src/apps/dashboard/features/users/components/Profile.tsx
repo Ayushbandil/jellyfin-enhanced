@@ -19,6 +19,10 @@ import { useUpdateUserPolicy } from 'apps/dashboard/features/users/api/useUpdate
 import { useNetworkConfig } from 'apps/dashboard/features/users/api/useNetworkConfig';
 import Toast from 'apps/dashboard/components/Toast';
 
+import { DEFAULT_UPLOAD_LIMIT, setUploadPolicy, UPLOAD_LOGIN_ATTEMPTS, type UploadPolicy } from '../utils/uploadPolicy';
+
+import UploadPermission from './UploadPermission';
+
 interface ProfileProps {
     userDto: UserDto;
 }
@@ -188,6 +192,10 @@ const Profile = ({ userDto }: ProfileProps) => {
         (page.querySelector('.chkRemoteControlSharedDevices') as HTMLInputElement).checked = !!userDto.Policy?.EnableSharedDeviceControl;
         (page.querySelector('.chkEnableRemoteControlOtherUsers') as HTMLInputElement).checked = !!userDto.Policy?.EnableRemoteControlOfOtherUsers;
         (page.querySelector('.chkEnableDownloading') as HTMLInputElement).checked = !!userDto.Policy?.EnableContentDownloading;
+        const uploadPolicy = (userDto.Policy ?? {}) as UploadPolicy;
+        (page.querySelector('.chkEnableUploading') as HTMLInputElement).checked = !!uploadPolicy.EnableContentUploading;
+        (page.querySelector('#txtUploadLimit') as HTMLInputElement).value = String(uploadPolicy.UploadLimitGigabytes ?? DEFAULT_UPLOAD_LIMIT);
+        (page.querySelector('#fldUploadLimit') as HTMLDivElement).classList.toggle('hide', !uploadPolicy.EnableContentUploading);
         (page.querySelector('.chkManageLiveTv') as HTMLInputElement).checked = !!userDto.Policy?.EnableLiveTvManagement;
         (page.querySelector('.chkEnableLiveTvAccess') as HTMLInputElement).checked = !!userDto.Policy?.EnableLiveTvAccess;
         (page.querySelector('.chkEnableMediaPlayback') as HTMLInputElement).checked = !!userDto.Policy?.EnableMediaPlayback;
@@ -237,6 +245,7 @@ const Profile = ({ userDto }: ProfileProps) => {
             user.Policy.EnableSubtitleManagement = (page.querySelector('.chkEnableSubtitleManagement') as HTMLInputElement).checked;
             user.Policy.ForceRemoteSourceTranscoding = (page.querySelector('.chkForceRemoteSourceTranscoding') as HTMLInputElement).checked;
             user.Policy.EnableContentDownloading = (page.querySelector('.chkEnableDownloading') as HTMLInputElement).checked;
+            setUploadPolicy(page, user.Policy);
             user.Policy.EnableRemoteAccess = (page.querySelector('.chkRemoteAccess') as HTMLInputElement).checked;
             user.Policy.RemoteClientBitrateLimit = Math.floor(1e6 * parseFloat((page.querySelector('#txtRemoteClientBitrateLimit') as HTMLInputElement).value || '0'));
             user.Policy.LoginAttemptsBeforeLockout = parseInt((page.querySelector('#txtLoginAttemptsBeforeLockout') as HTMLInputElement).value || '0', 10);
@@ -288,10 +297,23 @@ const Profile = ({ userDto }: ProfileProps) => {
             (page.querySelector('.deleteAccess') as HTMLDivElement).classList.toggle('hide', this.checked);
         });
 
+        const chkEnableUploading = page.querySelector('.chkEnableUploading') as HTMLInputElement;
+        const onEnableUploadingChange = () => {
+            (page.querySelector('#fldUploadLimit') as HTMLDivElement).classList.toggle('hide', !chkEnableUploading.checked);
+
+            // Accounts that can upload should not allow endless guesses
+            const txtLoginAttempts = page.querySelector('#txtLoginAttemptsBeforeLockout') as HTMLInputElement;
+            if (chkEnableUploading.checked && txtLoginAttempts.value === '-1') {
+                txtLoginAttempts.value = String(UPLOAD_LOGIN_ATTEMPTS);
+            }
+        };
+        chkEnableUploading.addEventListener('change', onEnableUploadingChange);
+
         (page.querySelector('.editUserProfileForm') as HTMLFormElement).addEventListener('submit', onSubmit);
         (page.querySelector('#btnCancel') as HTMLButtonElement).addEventListener('click', onBtnCancelClick);
 
         return () => {
+            chkEnableUploading.removeEventListener('change', onEnableUploadingChange);
             (page.querySelector('.editUserProfileForm') as HTMLFormElement).removeEventListener('submit', onSubmit);
             (page.querySelector('#btnCancel') as HTMLButtonElement).removeEventListener('click', onBtnCancelClick);
         };
@@ -530,6 +552,7 @@ const Profile = ({ userDto }: ProfileProps) => {
                         {globalize.translate('OptionAllowContentDownloadHelp')}
                     </div>
                 </div>
+                <UploadPermission />
                 <div className='checkboxContainer checkboxContainer-withDescription' id='fldIsEnabled'>
                     <CheckBoxElement
                         className='chkDisabled'

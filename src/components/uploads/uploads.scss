@@ -1,0 +1,158 @@
+.uploadPanel {
+    position: fixed;
+    bottom: 1em;
+    inset-inline-end: 1em;
+    z-index: 1100;
+    display: flex;
+    flex-direction: column;
+    width: 24em;
+    max-width: calc(100vw - 2em);
+    max-height: 60vh;
+    overflow: hidden;
+    border-radius: 0.5em;
+    background: #202020;
+    color: #fff;
+    box-shadow: 0 0.3em 1.5em rgba(0, 0, 0, 0.6);
+
+    // Leave room for the playback controls
+    .nowPlayingBar:not(.nowPlayingBar-hidden, .hide) ~ & {
+        bottom: 6em;
+    }
+}
+
+.uploadHeader {
+    display: flex;
+    align-items: center;
+    padding: 0.4em 0.5em;
+    padding-inline-start: 1em;
+}
+
+.uploadTitle {
+    flex-grow: 1;
+    font-weight: 500;
+}
+
+.uploadButton {
+    flex-shrink: 0;
+    padding: 0.4em;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        background: rgba(255, 255, 255, 0.15);
+    }
+
+    .material-icons {
+        display: block;
+        font-size: 1.4em;
+    }
+}
+
+.uploadBar {
+    height: 0.2em;
+    background: rgba(255, 255, 255, 0.2);
+
+    > div {
+        height: 100%;
+        background: #00a4dc;
+    }
+}
+
+.uploadList {
+    overflow-y: auto;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.uploadRow {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 3em;
+    padding: 0.3em 0.5em;
+    padding-inline-start: 1em;
+
+    > .material-icons {
+        margin: 0 0.3em;
+        font-size: 1.4em;
+        opacity: 0.7;
+    }
+
+    .uploadBar {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+    }
+}
+
+.uploadRow-done > .material-icons {
+    color: #52b54b;
+    opacity: 1;
+}
+
+.uploadRowInfo {
+    font-size: 85%;
+    opacity: 0.8;
+}
+
+.uploadRow-failed {
+    > .material-icons,
+    .uploadRowInfo {
+        color: #ff8a80;
+        opacity: 1;
+    }
+}
+
+.uploadRowText {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.uploadRowName {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.uploadMore {
+    font-size: 85%;
+    opacity: 0.8;
+    padding: 0.5em 1em;
+}
+
+.uploadFooter {
+    padding: 0.6em 1em;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 85%;
+    opacity: 0.9;
+}
+
+.uploadDropArea {
+    position: fixed;
+    inset: 0.5em;
+    z-index: 1200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0.2em dashed #00a4dc;
+    border-radius: 1em;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    pointer-events: none;
+}
+
+.uploadDropAreaText {
+    font-size: 1.4em;
+    text-align: center;
+
+    .material-icons {
+        display: block;
+        margin-bottom: 0.2em;
+        font-size: 3em;
+    }
+}

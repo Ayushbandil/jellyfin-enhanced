@@ -46,6 +46,7 @@ const CardImageContainer: FC<CardImageContainerProps> = ({
                         {cardOptions.missingIndicator !== false
                             && indicator.getMissingIndicator()}
 
+                        {indicator.getUnsyncedIndicator()}
                         {indicator.getTimerIndicator()}
                         {indicator.getTypeIndicator()}
 

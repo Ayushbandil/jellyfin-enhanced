@@ -15,7 +15,9 @@ import LibraryMenu from 'scripts/libraryMenu';
 import { CollectionType } from '@jellyfin/sdk/lib/generated-client/models/collection-type';
 import { ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models/item-sort-by';
 import { stopMultiSelect } from 'components/multiSelect/multiSelect';
+import { uploadManager } from 'components/uploads/uploadManager';
 import { canDownloadAll, downloadAsZip } from 'scripts/zipDownload';
+import Events from 'utils/events';
 
 function getInitialLiveTvQuery(instance, params, startIndex = 0, limit = 300) {
     const query = {
@@ -809,6 +811,39 @@ class ItemsView {
             });
         }
 
+        async function updateUploadButton(item) {
+            const buttons = view.querySelectorAll('.btnUpload');
+            hideOrShowAll(buttons, true);
+            uploadManager.setDropTarget(null);
+            self.uploadInfo = null;
+
+            if (!item || params.type) return;
+
+            try {
+                const user = await ServerConnections.getApiClient(item.ServerId).getCurrentUser();
+                const info = await uploadManager.getFolderInfo(item, user);
+                // Another folder may be open by now
+                if (!info || self.currentItem !== item || view.classList.contains('hide')) return;
+
+                self.uploadInfo = info;
+                hideOrShowAll(buttons, false);
+                uploadManager.setDropTarget(item, info);
+            } catch (err) {
+                console.error('[list] failed to get the upload limits', err);
+            }
+        }
+
+        function upload(e) {
+            if (!self.uploadInfo) return;
+            uploadManager.pick(self.currentItem, self.uploadInfo, e.currentTarget).catch(err => {
+                console.error('[list] failed to pick files', err);
+            });
+        }
+
+        function onUploadsShown(_e, folderId) {
+            if (self.currentItem?.Id === folderId) self.itemsContainer?.refreshItems();
+        }
+
         function shuffle() {
             const currentItem = self.currentItem;
 
@@ -942,6 +977,7 @@ class ItemsView {
                 }
 
                 updateDownloadAllButton(item);
+                updateUploadButton(item);
 
                 if (item && playbackManager.canQueue(item)) {
                     // Show Queue button
@@ -957,13 +993,20 @@ class ItemsView {
                 bindAll(view.querySelectorAll('.btnQueue'), 'click', queue);
                 bindAll(view.querySelectorAll('.btnShuffle'), 'click', shuffle);
                 bindAll(view.querySelectorAll('.btnDownloadAll'), 'click', downloadAll);
+                bindAll(view.querySelectorAll('.btnUpload'), 'click', upload);
             }
+
+            Events.off(uploadManager, 'uploadsshown', onUploadsShown);
+            Events.on(uploadManager, 'uploadsshown', onUploadsShown);
 
             self.alphaNumericShortcuts = new AlphaNumericShortcuts({
                 itemsContainer: self.itemsContainer
             });
         });
         view.addEventListener('viewhide', function () {
+            Events.off(uploadManager, 'uploadsshown', onUploadsShown);
+            uploadManager.clearDropTarget(self.currentItem);
+
             const itemsContainer = self.itemsContainer;
 
             if (itemsContainer) {

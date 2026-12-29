@@ -452,6 +452,8 @@ export function getListViewHtml(options) {
             html += indicators.getTimerIndicator(item).replace('indicatorIcon', 'indicatorIcon listItemAside');
         }
 
+        html += indicators.getUnsyncedIndicator(item);
+
         html += '<div class="listViewUserDataButtons">';
 
         if (!clickEntireItem) {

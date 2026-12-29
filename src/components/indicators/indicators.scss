@@ -37,6 +37,20 @@
     height: 2em;
 }
 
+.unsyncedIndicator {
+    padding: 0.25em 0.6em;
+    border-radius: 100em;
+    background: #a85d00;
+    color: #fff;
+    font-size: 85%;
+    font-weight: 500;
+    white-space: nowrap;
+
+    + .indicator {
+        margin-inline-start: 0.25em;
+    }
+}
+
 .timerIndicator {
     color: #cb272a;
 }

@@ -899,6 +899,7 @@ function buildCard(index, item, apiClient, options) {
             indicatorsHtml += indicators.getMissingIndicator(item);
         }
 
+        indicatorsHtml += indicators.getUnsyncedIndicator(item);
         indicatorsHtml += indicators.getSyncIndicator(item);
         indicatorsHtml += indicators.getTimerIndicator(item);
 

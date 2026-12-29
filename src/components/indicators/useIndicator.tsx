@@ -15,6 +15,7 @@ import classNames from 'classnames';
 
 import datetime from 'scripts/datetime';
 import itemHelper from 'components/itemHelper';
+import globalize from 'lib/globalize';
 import AutoTimeProgressBar from 'elements/emby-progressbar/AutoTimeProgressBar';
 
 import { ItemKind } from 'types/base/models/item-kind';
@@ -99,6 +100,19 @@ const useIndicator = (item: ItemDto) => {
         }
 
         return null;
+    };
+
+    const getUnsyncedIndicator = () => {
+        if (!item.UnsyncedUploader) return null;
+
+        return (
+            <Box
+                className='unsyncedIndicator'
+                title={globalize.translate('UnsyncedHelp', item.UnsyncedUploader)}
+            >
+                {globalize.translate('Unsynced')}
+            </Box>
+        );
     };
 
     const getTimerIndicator = (className?: string) => {
@@ -259,6 +273,7 @@ const useIndicator = (item: ItemDto) => {
         getProgressBar,
         getMediaSourceIndicator,
         getMissingIndicator,
+        getUnsyncedIndicator,
         getTimerIndicator,
         getTypeIndicator,
         getChildCountIndicator,

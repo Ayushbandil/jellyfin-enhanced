@@ -98,7 +98,7 @@ function getImgUrl(item, user) {
     if (item.BackdropImageTags?.length) {
         return getBackdropImageUrl(item, imageOptions, apiClient);
     } else {
-        if (api && item.MediaType === 'Photo' && user?.Policy.EnableContentDownloading) {
+        if (api && item.MediaType === 'Photo' && !item.NeedsPreview && user?.Policy.EnableContentDownloading) {
             return getLibraryApi(api).getDownloadUrl({ itemId: item.Id });
         }
         imageOptions.type = 'Primary';

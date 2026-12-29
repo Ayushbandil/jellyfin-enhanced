@@ -1,3 +1,7 @@
+import escapeHtml from 'escape-html';
+
+import globalize from 'lib/globalize';
+
 import datetime from '../../scripts/datetime';
 import itemHelper from '../itemHelper';
 import '../../elements/emby-progressbar/emby-progressbar';
@@ -137,6 +141,17 @@ export function getSyncIndicator(item) {
     return '';
 }
 
+/**
+ * Marks an uploaded item that is not in the library yet.
+ * @param {object} item The item.
+ * @returns {string} The HTML of the mark.
+ */
+export function getUnsyncedIndicator(item) {
+    if (!item.UnsyncedUploader) return '';
+
+    return `<div class="unsyncedIndicator" title="${escapeHtml(globalize.translate('UnsyncedHelp', item.UnsyncedUploader))}">${escapeHtml(globalize.translate('Unsynced'))}</div>`;
+}
+
 export function getTypeIndicator(item) {
     const iconT = {
         'Video' : 'videocam',
@@ -177,5 +192,6 @@ export default {
     enablePlayedIndicator: enablePlayedIndicator,
     getSyncIndicator: getSyncIndicator,
     getTypeIndicator: getTypeIndicator,
-    getMissingIndicator: getMissingIndicator
+    getMissingIndicator: getMissingIndicator,
+    getUnsyncedIndicator: getUnsyncedIndicator
 };

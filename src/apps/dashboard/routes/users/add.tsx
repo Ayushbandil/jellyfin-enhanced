@@ -10,6 +10,8 @@ import AccessContainer from '../../../../components/dashboard/users/AccessContai
 import CheckBoxElement from '../../../../elements/CheckBoxElement';
 import Page from '../../../../components/Page';
 import Toast from 'apps/dashboard/components/Toast';
+import UploadPermission from 'apps/dashboard/features/users/components/UploadPermission';
+import { setUploadPolicy, UPLOAD_LOGIN_ATTEMPTS } from 'apps/dashboard/features/users/utils/uploadPolicy';
 
 import { useLibraryMediaFolders } from 'apps/dashboard/features/users/api/useLibraryMediaFolders';
 import { useChannels } from 'apps/dashboard/features/users/api/useChannels';
@@ -155,6 +157,11 @@ const UserNew = () => {
                         });
                     }
 
+                    setUploadPolicy(page, user.Policy);
+                    if ((page.querySelector('.chkEnableUploading') as HTMLInputElement).checked) {
+                        user.Policy.LoginAttemptsBeforeLockout = UPLOAD_LOGIN_ATTEMPTS;
+                    }
+
                     updateUserPolicy.mutate({
                         userId: user.Id,
                         userPolicy: user.Policy
@@ -198,12 +205,17 @@ const UserNew = () => {
         };
 
         (page.querySelector('.chkEnableAllChannels') as HTMLInputElement).addEventListener('change', enableAllChannelsChange);
+        const enableUploadingChange = function (this: HTMLInputElement) {
+            (page.querySelector('#fldUploadLimit') as HTMLDivElement).classList.toggle('hide', !this.checked);
+        };
+        (page.querySelector('.chkEnableUploading') as HTMLInputElement).addEventListener('change', enableUploadingChange);
         (page.querySelector('.chkEnableAllFolders') as HTMLInputElement).addEventListener('change', enableAllFoldersChange);
         (page.querySelector('.newUserProfileForm') as HTMLFormElement).addEventListener('submit', onSubmit);
         (page.querySelector('#btnCancel') as HTMLButtonElement).addEventListener('click', onCancelClick);
 
         return () => {
             (page.querySelector('.chkEnableAllChannels') as HTMLInputElement).removeEventListener('change', enableAllChannelsChange);
+            (page.querySelector('.chkEnableUploading') as HTMLInputElement).removeEventListener('change', enableUploadingChange);
             (page.querySelector('.chkEnableAllFolders') as HTMLInputElement).removeEventListener('change', enableAllFoldersChange);
             (page.querySelector('.newUserProfileForm') as HTMLFormElement).removeEventListener('submit', onSubmit);
             (page.querySelector('#btnCancel') as HTMLButtonElement).removeEventListener('click', onCancelClick);
@@ -285,6 +297,7 @@ const UserNew = () => {
                             />
                         ))}
                     </AccessContainer>
+                    <UploadPermission />
                     <div>
                         <Button
                             type='submit'

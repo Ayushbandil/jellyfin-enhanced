@@ -96,6 +96,8 @@ const ListContent: FC<ListContentProps> = ({
                 indicator.getTimerIndicator('listItemAside')
             )}
 
+            {indicator.getUnsyncedIndicator()}
+
             {!clickEntireItem && (
                 <ListViewUserDataButtons
                     item={item}

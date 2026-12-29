@@ -28,6 +28,7 @@ import PlayAllButton from './PlayAllButton';
 import QueueButton from './QueueButton';
 import ShuffleButton from './ShuffleButton';
 import SortButton from './SortButton';
+import UploadButton from './UploadButton';
 import ViewSettingsButton from './ViewSettingsButton';
 
 import { useLibrary } from '../hooks/useLibrary';
@@ -227,6 +228,10 @@ const LibraryToolbar: FC = () => {
                                     <DownloadAllButton item={item} />
                                 )}
                             </ButtonGroup>
+
+                            {item && isLibraryContentTab(viewType, collectionType) && (
+                                <UploadButton item={item} user={user} />
+                            )}
 
                             {isBtnNewCollectionEnabled && canCreateCollections && (
                                 <NewCollectionButton isTextVisible={isSmallScreen} queryKey={allItemsQueryKey} />
