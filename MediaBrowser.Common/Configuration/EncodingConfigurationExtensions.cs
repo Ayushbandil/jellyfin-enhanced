@@ -19,24 +19,35 @@ namespace MediaBrowser.Common.Configuration
 
         /// <summary>
         /// Retrieves the transcoding temp path from the encoding configuration, falling back to a default if no path
-        /// is specified in configuration. If the directory does not exist, it will be created.
+        /// is specified in configuration or if the configured path is unavailable, e.g. because its drive is not connected.
+        /// If the directory does not exist, it will be created.
         /// </summary>
         /// <param name="configurationManager">The configuration manager.</param>
         /// <returns>The transcoding temp path.</returns>
-        /// <exception cref="UnauthorizedAccessException">If the directory does not exist, and the caller does not have the required permission to create it.</exception>
+        /// <exception cref="UnauthorizedAccessException">If the default directory does not exist, and the caller does not have the required permission to create it.</exception>
         /// <exception cref="NotSupportedException">If there is a custom path transcoding path specified, but it is invalid.</exception>
-        /// <exception cref="IOException">If the directory does not exist, and it also could not be created.</exception>
+        /// <exception cref="IOException">If the default directory does not exist, and it also could not be created.</exception>
+        /// <exception cref="InvalidOperationException">If the directory is already used by Jellyfin for another purpose.</exception>
         public static string GetTranscodePath(this IConfigurationManager configurationManager)
         {
-            // Get the configured path and fall back to a default
-            var transcodingTempPath = configurationManager.GetEncodingOptions().TranscodingTempPath;
-            if (string.IsNullOrEmpty(transcodingTempPath))
+            var applicationPaths = configurationManager.CommonApplicationPaths;
+            var configuredPath = configurationManager.GetEncodingOptions().TranscodingTempPath;
+            if (!string.IsNullOrEmpty(configuredPath))
             {
-                transcodingTempPath = Path.Combine(configurationManager.CommonApplicationPaths.CachePath, "transcodes");
+                try
+                {
+                    applicationPaths.CreateAndCheckMarker(configuredPath, "transcode", true);
+                    return configuredPath;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // The configured path can't be used right now. Keep the setting, so that it is used again once it is available.
+                }
             }
 
-            configurationManager.CommonApplicationPaths.CreateAndCheckMarker(transcodingTempPath, "transcode", true);
-            return transcodingTempPath;
+            var defaultPath = Path.Combine(applicationPaths.CachePath, "transcodes");
+            applicationPaths.CreateAndCheckMarker(defaultPath, "transcode", true);
+            return defaultPath;
         }
     }
 }

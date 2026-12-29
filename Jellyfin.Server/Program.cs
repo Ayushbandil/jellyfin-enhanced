@@ -196,7 +196,16 @@ namespace Jellyfin.Server
                  * Initialize the transcode path marker so we avoid starting Jellyfin in a broken state.
                  * This should really be a part of IApplicationPaths but this path is configured differently.
                  */
-                _ = appHost.ConfigurationManager.GetTranscodePath();
+                var transcodePath = appHost.ConfigurationManager.GetTranscodePath();
+                var configuredTranscodePath = appHost.ConfigurationManager.GetEncodingOptions().TranscodingTempPath;
+                if (!string.IsNullOrEmpty(configuredTranscodePath)
+                    && !string.Equals(configuredTranscodePath, transcodePath, StringComparison.Ordinal))
+                {
+                    _logger.LogWarning(
+                        "The configured transcode path {ConfiguredPath} is unavailable. Using {TranscodePath} until it is available again.",
+                        configuredTranscodePath,
+                        transcodePath);
+                }
 
                 // Re-use the host service provider in the app host since ASP.NET doesn't allow a custom service collection.
                 appHost.ServiceProvider = _jellyfinHost.Services;
