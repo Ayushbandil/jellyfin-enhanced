@@ -102,8 +102,7 @@ async function askHowToSave(info, name, canSaveFiles) {
             items: [
                 { name: globalize.translate('DownloadSeparateFiles'), id: 'files', icon: 'photo_library' },
                 { name: globalize.translate('DownloadOneZip'), id: 'zip', icon: 'folder_zip' }
-            ],
-            showCancel: true
+            ]
         }) || null;
     } catch {
         return null; // Cancelled
