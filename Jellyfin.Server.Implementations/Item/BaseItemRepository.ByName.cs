@@ -102,6 +102,7 @@ public sealed partial class BaseItemRepository
                 AncestorIds = filter.AncestorIds,
                 ItemIds = filter.ItemIds,
                 TopParentIds = filter.TopParentIds,
+                NestedLibraryFolderIds = filter.NestedLibraryFolderIds,
                 ParentId = filter.ParentId,
                 IsAiring = filter.IsAiring,
                 IsMovie = filter.IsMovie,
@@ -185,6 +186,7 @@ public sealed partial class BaseItemRepository
             AncestorIds = filter.AncestorIds,
             ItemIds = filter.ItemIds,
             TopParentIds = filter.TopParentIds,
+            NestedLibraryFolderIds = filter.NestedLibraryFolderIds,
             ParentId = filter.ParentId,
             IsAiring = filter.IsAiring,
             IsMovie = filter.IsMovie,
@@ -343,6 +345,7 @@ public sealed partial class BaseItemRepository
             ExcludeItemIds = filter.ExcludeItemIds,
             ItemIds = filter.ItemIds,
             TopParentIds = filter.TopParentIds,
+            NestedLibraryFolderIds = filter.NestedLibraryFolderIds,
             ParentId = filter.ParentId,
             IsPlayed = filter.IsPlayed
         };

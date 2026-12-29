@@ -9,6 +9,7 @@ using Xunit;
 
 namespace Jellyfin.Controller.Tests.Entities;
 
+[Collection("LibraryManagerTests")]
 public class VideoDeletePathsTests
 {
     private static readonly string _folder = Path.Combine(Path.GetTempPath(), "Trip");

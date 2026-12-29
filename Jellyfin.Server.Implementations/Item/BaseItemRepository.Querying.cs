@@ -150,11 +150,13 @@ public sealed partial class BaseItemRepository
         // When the query is scoped to whole libraries, read the newest albums directly by their own TopParentId.
         if (filter.TopParentIds.Length > 0)
         {
-            topAlbumsQuery = context.BaseItems.AsNoTracking()
-                .Where(album => album.Type == musicAlbumTypeName
-                    && !album.IsVirtualItem
-                    && album.TopParentId.HasValue)
-                .WhereOneOrMany(filter.TopParentIds, album => album.TopParentId!.Value);
+            topAlbumsQuery = WhereInLibraries(
+                context,
+                context.BaseItems.AsNoTracking()
+                    .Where(album => album.Type == musicAlbumTypeName
+                        && !album.IsVirtualItem
+                        && album.TopParentId.HasValue),
+                filter);
         }
         else
         {

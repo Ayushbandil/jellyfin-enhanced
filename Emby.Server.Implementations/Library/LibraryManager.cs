@@ -1999,6 +1999,7 @@ namespace Emby.Server.Implementations.Library
             }
 
             query.TopParentIds = topParentIds;
+            query.NestedLibraryFolderIds = GetNestedLibraryFolderIds(topParentIds);
             query.AncestorIds = [];
         }
 
@@ -2050,6 +2051,7 @@ namespace Emby.Server.Implementations.Library
                 if (topParentIds.Length > 0)
                 {
                     query.TopParentIds = topParentIds;
+                    query.NestedLibraryFolderIds = GetNestedLibraryFolderIds(topParentIds);
                 }
                 else
                 {
@@ -2118,6 +2120,23 @@ namespace Emby.Server.Implementations.Library
                     query.TopParentIds = [Guid.NewGuid()];
                 }
             }
+
+            query.NestedLibraryFolderIds = GetNestedLibraryFolderIds(query.TopParentIds);
+        }
+
+        /// <summary>
+        /// Finds the library folders that are inside the folder of another library.
+        /// </summary>
+        /// <param name="topParentIds">The folders of the libraries a query is limited to.</param>
+        /// <returns>The nested ones, without those whose outer library is part of the query anyway.</returns>
+        private Guid[] GetNestedLibraryFolderIds(Guid[] topParentIds)
+        {
+            return topParentIds
+                .Where(id => GetItemById(id) is Folder folder
+                    && folder.GetTopParent() is { } topParent
+                    && !topParentIds.Contains(topParent.Id))
+                .Distinct()
+                .ToArray();
         }
 
         /// <inheritdoc/>
@@ -2178,6 +2197,13 @@ namespace Emby.Server.Implementations.Library
 
             if (item is CollectionFolder collectionFolder)
             {
+                // The caller may have named any library, also one the user can't open. Match nothing then,
+                // as no ids at all would leave the query without a library filter.
+                if (user is not null && !collectionFolder.IsVisible(user, true))
+                {
+                    return [Guid.NewGuid()];
+                }
+
                 return collectionFolder.PhysicalFolderIds;
             }
 

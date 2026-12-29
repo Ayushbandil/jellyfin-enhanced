@@ -503,17 +503,49 @@ public sealed partial class BaseItemRepository
         var exemptedItemByNameTypes = GetExemptedItemByNameTypes(filter);
         if (exemptedItemByNameTypes.Count == 0)
         {
-            return baseQuery.WhereOneOrMany(queryTopParentIds, e => e.TopParentId!.Value);
+            return WhereInLibraries(context, baseQuery, filter);
         }
 
-        baseQuery = baseQuery.Where(e => exemptedItemByNameTypes.Contains(e.Type) || queryTopParentIds.Any(w => w == e.TopParentId!.Value));
+        if (filter.NestedLibraryFolderIds.Length == 0)
+        {
+            baseQuery = baseQuery.Where(e => exemptedItemByNameTypes.Contains(e.Type) || queryTopParentIds.Any(w => w == e.TopParentId!.Value));
+        }
+        else
+        {
+            var nestedItemIds = ItemsBelowNestedLibraryFolders(context, filter);
+            baseQuery = baseQuery.Where(e => exemptedItemByNameTypes.Contains(e.Type)
+                || queryTopParentIds.Any(w => w == e.TopParentId!.Value)
+                || nestedItemIds.Contains(e.Id));
+        }
+
         if (filter.UserHasContentRestrictions)
         {
-            baseQuery = ApplyItemByNameAccessFiltering(baseQuery, context, filter, exemptedItemByNameTypes, queryTopParentIds);
+            baseQuery = ApplyItemByNameAccessFiltering(baseQuery, context, filter, exemptedItemByNameTypes);
         }
 
         return baseQuery;
     }
+
+    /// <inheritdoc />
+    public IQueryable<BaseItemEntity> WhereInLibraries(
+        JellyfinDbContext context,
+        IQueryable<BaseItemEntity> baseQuery,
+        InternalItemsQuery filter)
+    {
+        if (filter.NestedLibraryFolderIds.Length == 0)
+        {
+            return baseQuery.WhereOneOrMany(filter.TopParentIds, e => e.TopParentId!.Value);
+        }
+
+        var topParentIds = filter.TopParentIds;
+        var nestedItemIds = ItemsBelowNestedLibraryFolders(context, filter);
+        return baseQuery.Where(e => topParentIds.Contains(e.TopParentId!.Value) || nestedItemIds.Contains(e.Id));
+    }
+
+    private static IQueryable<Guid> ItemsBelowNestedLibraryFolders(JellyfinDbContext context, InternalItemsQuery filter)
+        => context.AncestorIds
+            .WhereOneOrMany(filter.NestedLibraryFolderIds, a => a.ParentItemId)
+            .Select(a => a.ItemId);
 
     /// <summary>
     /// Returns the by-name types a query asks for, which carry no TopParentId to filter on.
@@ -538,20 +570,23 @@ public sealed partial class BaseItemRepository
     /// <param name="context">The database context.</param>
     /// <param name="filter">The query filter.</param>
     /// <param name="itemByNameTypes">The exempted by-name type names.</param>
-    /// <param name="topParentIds">The libraries the user may open.</param>
     /// <returns>The filtered query.</returns>
     private IQueryable<BaseItemEntity> ApplyItemByNameAccessFiltering(
         IQueryable<BaseItemEntity> baseQuery,
         JellyfinDbContext context,
         InternalItemsQuery filter,
-        IReadOnlyList<string> itemByNameTypes,
-        Guid[] topParentIds)
+        IReadOnlyList<string> itemByNameTypes)
     {
         // IncludeOwnedItems: a credit on an alternate version of a reachable movie still counts.
         var accessibleItems = ApplyAccessFiltering(
             context,
             context.BaseItems.AsNoTracking(),
-            new InternalItemsQuery(filter.User) { TopParentIds = topParentIds, IncludeOwnedItems = true });
+            new InternalItemsQuery(filter.User)
+            {
+                TopParentIds = filter.TopParentIds,
+                NestedLibraryFolderIds = filter.NestedLibraryFolderIds,
+                IncludeOwnedItems = true
+            });
 
         var personType = _itemTypeLookup.BaseItemKindNames[BaseItemKind.Person];
         if (itemByNameTypes.Contains(personType))

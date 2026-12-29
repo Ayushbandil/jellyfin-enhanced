@@ -45,6 +45,7 @@ public class ZipDownloadHelper
     private readonly HashSet<Guid> _visitedItems = [];
     private readonly List<(string EntryName, string FilePath)> _files = [];
     private readonly Dictionary<(string ParentFolder, string Path), string> _subfolders = [];
+    private readonly HashSet<string> _listedDirectories = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _skipped = [];
     private readonly List<string> _otherFiles = [];
     private int _otherFileCount;
@@ -113,8 +114,8 @@ public class ZipDownloadHelper
     /// <param name="getHiddenPaths">Gets the paths of the items in the folder that the user is not allowed to see.</param>
     public void AddUnknownFiles(string folder, string directory, IReadOnlySet<string> knownPaths, Func<IReadOnlyCollection<string>> getHiddenPaths)
     {
-        // The drive can be disconnected
-        if (!Directory.Exists(directory))
+        // The drive can be disconnected, and a library can have a folder and another folder inside of it
+        if (!Directory.Exists(directory) || !_listedDirectories.Add(Path.TrimEndingDirectorySeparator(directory)))
         {
             return;
         }
@@ -361,6 +362,12 @@ public class ZipDownloadHelper
 
         if (item.CanDownload(user))
         {
+            // The list of items in a folder can still have a deleted file. If the folder is missing too, the drive is disconnected.
+            if (!File.Exists(item.Path) && Directory.Exists(Path.GetDirectoryName(item.Path)))
+            {
+                return;
+            }
+
             AddFile(parentFolder, ResolvePath(item.Path));
 
             if (item is Video video)
