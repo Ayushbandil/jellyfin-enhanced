@@ -10,6 +10,7 @@ import { playbackManager } from 'components/playback/playbackmanager';
 import { getFilterStatus, setFilterStatus } from 'components/filterdialog/filterIndicator';
 
 import 'elements/emby-itemscontainer/emby-itemscontainer';
+import { initDownloadAllButtons } from 'scripts/zipDownload';
 
 export default function (view, params, tabContent, options) {
     const onViewStyleChange = () => {
@@ -329,6 +330,7 @@ export default function (view, params, tabContent, options) {
 
     this.initTab = function () {
         initPage(tabContent);
+        initDownloadAllButtons(tabContent, params.topParentId);
         onViewStyleChange();
     };
 

@@ -1,6 +1,4 @@
 import { AUTHORIZATION_PARAMETER } from '@jellyfin/sdk/lib/constants';
-import { BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models/base-item-kind';
-import { CollectionType } from '@jellyfin/sdk/lib/generated-client/models/collection-type';
 
 import alert from 'components/alert';
 import { appHost } from 'components/apphost';
@@ -10,22 +8,10 @@ import toast from 'components/toast/toast';
 import { AppFeature } from 'constants/appFeature';
 import globalize from 'lib/globalize';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
+import { isDownloadableContainer } from 'utils/downloadAll';
 import { getReadableSize } from 'utils/file';
 
 import { download } from './fileDownloader';
-
-/** Item types that can be downloaded with everything inside them. */
-const DOWNLOAD_ALL_TYPES = [
-    BaseItemKind.BoxSet,
-    BaseItemKind.CollectionFolder,
-    BaseItemKind.Folder,
-    BaseItemKind.MusicAlbum,
-    BaseItemKind.PhotoAlbum,
-    BaseItemKind.Playlist,
-    BaseItemKind.Season,
-    BaseItemKind.Series,
-    BaseItemKind.UserView
-];
 
 /** Downloads above this size get a stronger warning. */
 const LARGE_DOWNLOAD_BYTES = 20 * 1024 * 1024 * 1024;
@@ -40,11 +26,9 @@ const MAX_IDS_IN_URL = 50;
  * @returns {boolean} True if the user can download the item's contents.
  */
 export function canDownloadAll(item, user) {
-    return !!item
-        && !!user?.Policy?.EnableContentDownloading
+    return !!user?.Policy?.EnableContentDownloading
         && appHost.supports(AppFeature.FileDownload)
-        && DOWNLOAD_ALL_TYPES.includes(item.Type)
-        && item.CollectionType !== CollectionType.Livetv;
+        && isDownloadableContainer(item);
 }
 
 function submitForm(url, ids) {
@@ -64,7 +48,7 @@ function submitForm(url, ids) {
     form.remove();
 }
 
-function getConfirmOptions({ FileCount, SkippedCount, TotalSize }) {
+function getConfirmOptions({ FileCount, SkippedCount, TotalSize }, name) {
     const lines = [
         globalize.translate(
             FileCount === 1 ? 'DownloadZipSizeOne' : 'DownloadZipSize',
@@ -83,8 +67,8 @@ function getConfirmOptions({ FileCount, SkippedCount, TotalSize }) {
     }
 
     return {
-        title: globalize.translate(isLarge ? 'HeaderLargeDownload' : 'Download'),
-        text: lines.join('\n\n'),
+        title: name || globalize.translate('Download'),
+        text: lines.join(' '),
         confirmText: globalize.translate('Download'),
         primary: isLarge ? 'delete' : undefined
     };
@@ -127,7 +111,7 @@ export async function downloadAsZip({ itemIds, serverId, name }) {
     }
 
     try {
-        await confirm(getConfirmOptions(info));
+        await confirm(getConfirmOptions(info, name));
     } catch {
         // Cancelled
         return false;
@@ -148,4 +132,32 @@ export async function downloadAsZip({ itemIds, serverId, name }) {
     }
 
     return true;
+}
+
+/**
+ * Shows the Download All buttons of a library page if the user can download the library.
+ * @param {HTMLElement} page The element that contains the buttons.
+ * @param {string} libraryId The library.
+ */
+export async function initDownloadAllButtons(page, libraryId) {
+    const buttons = page.querySelectorAll('.btnDownloadAll');
+    if (!buttons.length || !libraryId) return;
+
+    try {
+        const apiClient = ServerConnections.currentApiClient();
+        const [ item, user ] = await Promise.all([
+            apiClient.getItem(apiClient.getCurrentUserId(), libraryId),
+            apiClient.getCurrentUser()
+        ]);
+        if (!canDownloadAll(item, user)) return;
+
+        for (const button of buttons) {
+            button.addEventListener('click', () => {
+                downloadAsZip({ itemIds: [ item.Id ], serverId: item.ServerId, name: item.Name });
+            });
+            button.classList.remove('hide');
+        }
+    } catch (err) {
+        console.error('[zipDownload] failed to set up the download buttons', err);
+    }
 }

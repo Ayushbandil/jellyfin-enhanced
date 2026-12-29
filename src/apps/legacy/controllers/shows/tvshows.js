@@ -10,6 +10,7 @@ import Events from 'utils/events';
 import { setFilterStatus } from 'components/filterdialog/filterIndicator';
 
 import 'elements/emby-itemscontainer/emby-itemscontainer';
+import { initDownloadAllButtons } from 'scripts/zipDownload';
 
 export default function (view, params, tabContent) {
     function getPageData() {
@@ -295,6 +296,7 @@ export default function (view, params, tabContent) {
     };
 
     initPage(tabContent);
+    initDownloadAllButtons(tabContent, params.topParentId);
     onViewStyleChange();
 
     this.renderTab = () => {
