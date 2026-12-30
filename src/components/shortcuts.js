@@ -11,6 +11,8 @@ import Events from 'utils/events';
 import { playbackManager } from './playback/playbackmanager';
 import inputManager from '../scripts/inputManager';
 import { appRouter } from './router/appRouter';
+import { allowPlayback } from './slideshow/galleryVideo';
+import layoutManager from './layoutManager';
 import globalize from '../lib/globalize';
 import dom from '../utils/dom';
 import recordingHelper from './recordingcreator/recordinghelper';
@@ -204,6 +206,16 @@ function getItemInfoFromCard(card) {
     };
 }
 
+const GALLERY_ACTIONS = [ ItemAction.Link, ItemAction.Play, ItemAction.Resume ];
+
+/** Photos and home videos open in the gallery, unless something else than this screen plays them. */
+function opensInGallery(item) {
+    const player = playbackManager.getCurrentPlayer();
+    return (item.MediaType === 'Photo' || item.Type === 'Video' && item.MediaType === 'Video')
+        && !layoutManager.tv
+        && (!player || player.isLocalPlayer);
+}
+
 function showPlayMenu(card, target) {
     const item = getItemInfoFromCard(card);
 
@@ -239,6 +251,21 @@ function executeAction(card, target, action) {
 
     if (item.MediaType === 'Photo' && action === ItemAction.Link) {
         action = ItemAction.Play;
+    }
+
+    if (opensInGallery(item)) {
+        // This has to happen during the tap, see galleryVideo
+        allowPlayback();
+
+        // The menu of the item still offers the normal player
+        if (item.Type === 'Video' && GALLERY_ACTIONS.includes(action)) {
+            const sortValues = userSettings.getSortValuesLegacy(sortParentId, 'SortName');
+            playbackManager.playInGallery(item, {
+                SortBy: sortValues.sortBy,
+                SortOrder: sortValues.sortOrder
+            });
+            return;
+        }
     }
 
     switch (action) {

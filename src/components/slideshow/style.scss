@@ -140,3 +140,127 @@
 .swiper-zoom-fakeimg-hidden {
     display: none;
 }
+
+.galleryVideoPoster {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+
+    > img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+    }
+}
+
+.galleryVideo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+
+    /* Taps and swipes are handled by the slide */
+    pointer-events: none;
+}
+
+.galleryVideoControls {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1002;
+    padding: 2em 1em calc(1em + env(safe-area-inset-bottom, 0));
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
+    color: #fff;
+
+    .layout-desktop & {
+        bottom: 3.6em;
+    }
+}
+
+.galleryVideoPosition {
+    display: flex;
+    align-items: center;
+    gap: 0.8em;
+    max-width: 60em;
+    margin: 0 auto;
+    font-size: 0.9em;
+    font-variant-numeric: tabular-nums;
+}
+
+.galleryVideoSlider {
+    flex: 1;
+    min-width: 0;
+    height: 2em;
+    margin: 0;
+    background: transparent;
+    accent-color: #00a4dc;
+    cursor: pointer;
+}
+
+.galleryVideoOptions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.6em;
+    margin-top: 0.6em;
+}
+
+.galleryChip {
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 2em;
+    background: rgba(40, 44, 52, 0.85);
+    color: #fff;
+    font: inherit;
+    font-size: 0.9em;
+    padding: 0.6em 1.1em;
+    cursor: pointer;
+}
+
+.galleryChip-selected {
+    border-color: #00a4dc;
+    background: #00a4dc;
+    color: #000;
+}
+
+.galleryChip-vlc {
+    border-color: #ff9a3c;
+    color: #ffb56e;
+}
+
+.btnGalleryPlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 1002;
+    width: 4.5em;
+    height: 4.5em;
+    transform: translate(-50%, -50%);
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    cursor: pointer;
+
+    .material-icons {
+        font-size: 2.8em;
+    }
+}
+
+.galleryVideoMessage {
+    position: absolute;
+    top: calc(50% + 4em);
+    left: 50%;
+    z-index: 1002;
+    transform: translateX(-50%);
+    padding: 0.4em 1em;
+    border-radius: 2em;
+    background: rgba(0, 0, 0, 0.7);
+    color: #fff;
+    text-align: center;
+    pointer-events: none;
+}

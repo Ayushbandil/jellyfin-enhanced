@@ -150,6 +150,8 @@ function getItemsForPlayback(serverId, query) {
             query.Limit = query.Limit || 300;
         }
         query.Fields = [ItemFields.Chapters, ItemFields.MediaSources, ItemFields.Trickplay];
+        // The gallery needs the file type of photos
+        if (query.MediaTypes?.includes('Photo')) query.Fields.push(ItemFields.Path);
         query.ExcludeLocationTypes = 'Virtual';
         query.EnableTotalRecordCount = false;
         query.CollapseBoxSetItems = false;
@@ -1925,31 +1927,46 @@ export class PlaybackManager {
             return getNonItemTypePromise(firstItem, serverId, options, queryOptions);
         }
 
+        /** Gets the photos and videos of the folder that an item is in. */
+        async function getGalleryItems(item, serverId, options, queryOptions) {
+            const result = await getItemsForPlayback(serverId, mergePlaybackQueries({
+                ParentId: item.ParentId,
+                Filters: 'IsNotFolder',
+                // Setting this to true may cause some incorrect sorting
+                Recursive: false,
+                SortBy: options.shuffle ? 'Random' : 'SortName',
+                MediaTypes: 'Photo,Video',
+                Limit: UNLIMITED_ITEMS
+            }, queryOptions));
+
+            options.startIndex = Math.max(result.Items.findIndex(i => i.Id === item.Id), 0);
+            return result;
+        }
+
+        /** Opens a video in the gallery, together with the photos and videos next to it. */
+        self.playInGallery = async function ({ Id, ServerId }, queryOptions = {}) {
+            loading.show();
+            try {
+                const item = await ServerConnections.getApiClient(ServerId).getItem(ServerConnections.getApiClient(ServerId).getCurrentUserId(), Id);
+                const options = {};
+                let { Items: items } = await getGalleryItems(item, ServerId, options, queryOptions);
+                if (items[options.startIndex]?.Id !== Id) {
+                    items = [ item ];
+                    options.startIndex = 0;
+                }
+                const gallery = players.find(p => p.id === 'photoplayer');
+                await gallery.play({ ...options, items });
+            } catch (err) {
+                console.error('[playInGallery] failed to open the gallery', err);
+                showPlaybackInfoErrorMessage(self, 'PlaybackErrorDefault');
+            } finally {
+                loading.hide();
+            }
+        };
+
         function getNonItemTypePromise(firstItem, serverId, options, queryOptions) {
             if (firstItem.MediaType === 'Photo') {
-                return getItemsForPlayback(serverId, mergePlaybackQueries({
-                    ParentId: firstItem.ParentId,
-                    Filters: 'IsNotFolder',
-                    // Setting this to true may cause some incorrect sorting
-                    Recursive: false,
-                    SortBy: options.shuffle ? 'Random' : 'SortName',
-                    MediaTypes: 'Photo,Video',
-                    Limit: UNLIMITED_ITEMS
-                }, queryOptions)).then(function (result) {
-                    const playbackItems = result.Items;
-
-                    let index = playbackItems.map(function (i) {
-                        return i.Id;
-                    }).indexOf(firstItem.Id);
-
-                    if (index === -1) {
-                        index = 0;
-                    }
-
-                    options.startIndex = index;
-
-                    return Promise.resolve(result);
-                });
+                return getGalleryItems(firstItem, serverId, options, queryOptions);
             } else if (firstItem.IsFolder && firstItem.CollectionType === 'homevideos') {
                 return getItemsForPlayback(serverId, mergePlaybackQueries({
                     ParentId: firstItem.Id,

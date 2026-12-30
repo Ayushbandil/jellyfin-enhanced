@@ -16,6 +16,14 @@ import focusManager from '../focusManager';
 import browser from '../../scripts/browser';
 import { appHost } from '../apphost';
 import dom from '../../utils/dom';
+import Events from '../../utils/events';
+import globalize from '../../lib/globalize';
+import datetime from '../../scripts/datetime';
+import { playbackManager } from '../playback/playbackmanager';
+import { appRouter } from '../router/appRouter';
+
+import GalleryVideo, { canOpenInExternalPlayer, getQuality, isAutoNextEnabled, setAutoNextEnabled, setQuality } from './galleryVideo';
+import { Quality } from './galleryQuality';
 
 import './style.scss';
 import 'material-design-icons-iconfont';
@@ -106,6 +114,33 @@ function getImgUrl(item, user) {
     }
 }
 
+const TICKS_PER_SECOND = 10000000;
+
+/** Moving images lose their motion when the server resizes them. */
+const ANIMATED_FILE = /\.(gif|webp|png|apng)$/i;
+
+/**
+ * Finds a version of a photo that fits the screen, which loads much faster than the original.
+ * @param {object} item - The photo.
+ * @returns {string|null} URL of the version, or null if only the original should be shown.
+ */
+function getScreenImageUrl(item) {
+    if (item.MediaType !== 'Photo' || !item.ImageTags?.Primary || ANIMATED_FILE.test(item.Path || '')) return null;
+
+    // Room for turning the phone
+    const size = Math.round(Math.max(window.screen.width, window.screen.height) * Math.min(window.devicePixelRatio || 1, 3));
+    return ServerConnections.getApiClient(item.ServerId).getUrl(`Items/${item.Id}/Images/Primary`, {
+        maxWidth: size,
+        maxHeight: size,
+        quality: 90,
+        tag: item.ImageTags.Primary
+    });
+}
+
+function isVideo(item) {
+    return item?.MediaType === 'Video';
+}
+
 /**
  * Generates a button using the specified icon, classes and properties.
  * @param {string} icon - Name of the material icon on the button
@@ -114,10 +149,11 @@ function getImgUrl(item, user) {
  * @param {boolean} autoFocus - Flag to set the autofocus attribute on the button.
  * @returns {string} The HTML markup of the button.
  */
-function getIcon(icon, cssClass, canFocus, autoFocus) {
+function getIcon(icon, cssClass, canFocus, autoFocus, title) {
     const tabIndex = canFocus ? '' : ' tabindex="-1"';
     autoFocus = autoFocus ? ' autofocus' : '';
-    return '<button is="paper-icon-button-light" class="autoSize ' + cssClass + '"' + tabIndex + autoFocus + '><span class="material-icons slideshowButtonIcon ' + icon + '" aria-hidden="true"></span></button>';
+    title = title ? ` title="${globalize.translate(title)}"` : '';
+    return '<button is="paper-icon-button-light" class="autoSize ' + cssClass + '"' + tabIndex + autoFocus + title + '><span class="material-icons slideshowButtonIcon ' + icon + '" aria-hidden="true"></span></button>';
 }
 
 /**
@@ -144,6 +180,14 @@ export default function (options) {
     let hideTimeout;
     /** Last coordinates of the mouse pointer. */
     let lastMouseMoveData;
+    /** Plays the videos, unless the slideshow has none or can't be controlled. */
+    let galleryVideo;
+    /** Whether the slideshow goes on by itself, also across videos. */
+    let isRunning = false;
+    /** Set while the slideshow itself changes the slide. */
+    let isAdvancing = false;
+    /** Whether the position slider is being dragged. */
+    let isSeeking = false;
 
     /**
      * Creates the HTML markup for the dialog and the OSD.
@@ -188,6 +232,9 @@ export default function (options) {
                     html += getIcon('fullscreen_exit', 'btnFullscreenExit hide', true);
                 }
             }
+            if (!slideshowOptions.slides) {
+                html += getIcon('info_outline', 'btnSlideshowInfo slideshowButton', true, false, 'ButtonInfo');
+            }
             html += getIcon('close', 'slideshowButton btnSlideshowExit hide-mouse-idle-tv', false);
             html += '</div>';
 
@@ -208,6 +255,8 @@ export default function (options) {
 
                 html += '</div>';
             }
+
+            if (hasVideos()) html += getVideoControlsHtml();
         } else {
             html += '<div class="slideshowImage"></div><h1 class="slideshowImageText"></h1>';
         }
@@ -226,6 +275,8 @@ export default function (options) {
             if (btnPause) {
                 btnPause.addEventListener('click', getClickHandler(playPause));
             }
+
+            dialog.querySelector('.btnSlideshowInfo')?.addEventListener('click', showInfo);
 
             const btnDownload = dialog.querySelector('.btnDownload');
             if (btnDownload) {
@@ -254,6 +305,8 @@ export default function (options) {
             }
         }
 
+        if (dialog.querySelector('.galleryVideoControls')) initVideo();
+
         setUserScalable(true);
 
         dialogHelper.open(dialog).then(function () {
@@ -263,6 +316,8 @@ export default function (options) {
         inputManager.on(window, onInputCommand);
         /* eslint-disable-next-line compat/compat */
         document.addEventListener((window.PointerEvent ? 'pointermove' : 'mousemove'), onPointerMove);
+
+        document.addEventListener('keydown', onKeyDown, true);
 
         dialog.addEventListener('close', onDialogClosed);
 
@@ -277,6 +332,218 @@ export default function (options) {
         if (btnSlideshowPrevious) btnSlideshowPrevious.classList.add('hide');
         const btnSlideshowNext = dialog.querySelector('.btnSlideshowNext');
         if (btnSlideshowNext) btnSlideshowNext.classList.add('hide');
+    }
+
+    function hasVideos() {
+        return !!currentOptions.items?.some(isVideo);
+    }
+
+    function getCurrentItem() {
+        return currentOptions.items?.[swiperInstance?.activeIndex ?? currentOptions.startIndex ?? 0];
+    }
+
+    /** Generates the controls that are shown below videos. */
+    function getVideoControlsHtml() {
+        const quality = (value, label) => `<button type="button" class="galleryChip btnGalleryQuality" data-quality="${value}">${globalize.translate(label)}</button>`;
+
+        let html = '<div class="galleryVideoControls hide">';
+        html += '<div class="galleryVideoPosition">';
+        html += '<span class="galleryVideoTime">0:00</span>';
+        html += `<input type="range" class="galleryVideoSlider swiper-no-swiping" min="0" max="1000" value="0" step="1" aria-label="${globalize.translate('GalleryPosition')}">`;
+        html += '<span class="galleryVideoDuration"></span>';
+        html += '</div>';
+        html += '<div class="galleryVideoOptions">';
+        html += quality(Quality.Smooth, 'GallerySmooth');
+        html += quality(Quality.Original, 'GalleryOriginal');
+        html += `<button type="button" class="galleryChip btnGalleryAutoNext">${globalize.translate('GalleryAutoNext')}</button>`;
+        if (canOpenInExternalPlayer()) {
+            html += `<button type="button" class="galleryChip galleryChip-vlc btnGalleryVlc">${globalize.translate('GalleryOpenInVlc')}</button>`;
+        }
+        html += '</div></div>';
+        html += '<button type="button" class="btnGalleryPlay hide"><span class="material-icons play_arrow" aria-hidden="true"></span></button>';
+        html += '<div class="galleryVideoMessage hide" role="status"></div>';
+        return html;
+    }
+
+    function initVideo() {
+        galleryVideo = new GalleryVideo({
+            onChange: updateVideoControls,
+            onEnded: onVideoEnded
+        });
+
+        dialog.querySelector('.btnGalleryPlay').addEventListener('click', getClickHandler(() => galleryVideo.togglePlay()));
+
+        const slider = dialog.querySelector('.galleryVideoSlider');
+        slider.addEventListener('input', () => {
+            isSeeking = true;
+            showOsd();
+            updateVideoControls();
+        });
+        slider.addEventListener('change', () => {
+            isSeeking = false;
+            galleryVideo.seek(slider.value / 1000 * galleryVideo.duration);
+        });
+
+        for (const button of dialog.querySelectorAll('.btnGalleryQuality')) {
+            button.addEventListener('click', getClickHandler(() => {
+                const quality = button.getAttribute('data-quality');
+                if (quality === getQuality()) return;
+                setQuality(quality);
+                galleryVideo.retry();
+            }));
+        }
+
+        dialog.querySelector('.btnGalleryAutoNext').addEventListener('click', getClickHandler(() => {
+            setAutoNextEnabled(!isAutoNextEnabled());
+            if (!isAutoNextEnabled()) isRunning = false;
+            updateVideoControls();
+        }));
+
+        dialog.querySelector('.btnGalleryVlc')?.addEventListener('click', openInExternalPlayer);
+
+        const swiperContainer = dialog.querySelector('.slideshowSwiperContainer');
+        let wereControlsHidden = false;
+        swiperContainer.addEventListener('pointerdown', () => {
+            wereControlsHidden = dialog.querySelector('.galleryVideoControls').classList.contains('hide');
+        });
+        swiperContainer.addEventListener('click', e => {
+            if (!galleryVideo.item || !e.target.closest('.swiper-slide-active')) return;
+
+            showOsd();
+            // On touch screens, the first tap only shows the controls
+            if (e.pointerType === 'touch' && wereControlsHidden) return;
+            galleryVideo.togglePlay();
+        });
+    }
+
+    /** Shows the state of the current video. */
+    function updateVideoControls() {
+        if (!dialog || !galleryVideo) return;
+
+        const visible = !!galleryVideo.item;
+        const { duration, loading, failed, paused } = galleryVideo;
+        const slider = dialog.querySelector('.galleryVideoSlider');
+        const time = isSeeking ? slider.value / 1000 * duration : galleryVideo.currentTime;
+
+        if (!isSeeking) slider.value = duration ? Math.round(time / duration * 1000) : 0;
+        slider.style.setProperty('--position', `${slider.value / 10}%`);
+        dialog.querySelector('.galleryVideoTime').textContent = datetime.getDisplayRunningTime(time * TICKS_PER_SECOND);
+        dialog.querySelector('.galleryVideoDuration').textContent = datetime.getDisplayRunningTime(duration * TICKS_PER_SECOND);
+
+        for (const button of dialog.querySelectorAll('.btnGalleryQuality')) {
+            const selected = button.getAttribute('data-quality') === getQuality();
+            button.classList.toggle('galleryChip-selected', selected);
+            button.setAttribute('aria-pressed', selected);
+        }
+        const btnAutoNext = dialog.querySelector('.btnGalleryAutoNext');
+        btnAutoNext.classList.toggle('galleryChip-selected', isAutoNextEnabled());
+        btnAutoNext.setAttribute('aria-pressed', isAutoNextEnabled());
+
+        if (visible) {
+            if (paused) onAutoplayStop();
+            else onAutoplayStart();
+        }
+
+        const btnPlay = dialog.querySelector('.btnGalleryPlay');
+        btnPlay.classList.toggle('hide', !visible || (loading && !failed) || !paused);
+        btnPlay.title = globalize.translate('Play');
+
+        const message = dialog.querySelector('.galleryVideoMessage');
+        message.classList.toggle('hide', !visible || !(loading || failed));
+        message.textContent = globalize.translate(failed ? 'GalleryVideoFailed' : 'GalleryVideoLoading');
+    }
+
+    /** Starts the video of the current slide, or stops the last one if this slide is a photo. */
+    function onSlideShown() {
+        if (!swiperInstance) return;
+
+        const item = getCurrentItem();
+        if (!galleryVideo) return;
+
+        if (!isVideo(item)) {
+            galleryVideo.close();
+            dialog.querySelector('.galleryVideoControls').classList.add('hide');
+            updateVideoControls();
+            if (isRunning && !swiperInstance.autoplay?.running) swiperInstance.autoplay?.start();
+            return;
+        }
+
+        // Videos go on when they end, not after a fixed time
+        swiperInstance.autoplay?.stop();
+        if (galleryVideo.item === item) return;
+        const slide = getSlideElement(swiperInstance.activeIndex);
+        if (slide) galleryVideo.open(item, slide);
+        showOsd();
+    }
+
+    function getSlideElement(index) {
+        return dialog.querySelector(`.swiper-slide[data-itemid="${currentOptions.items[index].Id}"]`);
+    }
+
+    function onVideoEnded() {
+        if (!isRunning && !isAutoNextEnabled()) return;
+        if (!swiperInstance || swiperInstance.isEnd) return;
+
+        isRunning = true;
+        isAdvancing = true;
+        swiperInstance.slideNext();
+        isAdvancing = false;
+    }
+
+    /** Someone took over, so the slideshow does not go on by itself anymore. */
+    function onUserAction() {
+        isRunning = false;
+        if (swiperInstance?.autoplay?.running) swiperInstance.autoplay.stop();
+    }
+
+    function openInExternalPlayer() {
+        const { item } = galleryVideo;
+        if (!item) return;
+
+        const startPositionTicks = Math.round(galleryVideo.currentTime * TICKS_PER_SECOND);
+        // The other player gets the connection for itself
+        galleryVideo.suspend();
+
+        if (window.ExternalPlayer.isEnabled()) {
+            const onStopped = (_e, { state }) => {
+                Events.off(playbackManager, 'playbackstop', onStopped);
+                const position = state?.PlayState?.PositionTicks;
+                if (galleryVideo?.item === item && galleryVideo.suspended && position > 0) {
+                    galleryVideo.seek(position < item.RunTimeTicks ? position / TICKS_PER_SECOND : 0);
+                }
+            };
+            Events.on(playbackManager, 'playbackstop', onStopped);
+
+            playbackManager.play({
+                ids: [ item.Id ],
+                serverId: item.ServerId,
+                startPositionTicks,
+                fullscreen: true
+            }).catch(() => Events.off(playbackManager, 'playbackstop', onStopped));
+        } else {
+            // The app is set to use its own player for everything else
+            window.ExternalPlayer.initPlayer(JSON.stringify({ ids: [ item.Id ], startPositionTicks }));
+        }
+    }
+
+    /** Opens the page of the current item. */
+    function showInfo() {
+        const item = getCurrentItem();
+        dialog.addEventListener('close', () => appRouter.showItem(item), { once: true });
+        dialogHelper.close(dialog);
+    }
+
+    /** Replaces the photo that fits the screen with the original once someone looks closer. */
+    function loadOriginal(imageEl) {
+        const original = imageEl?.getAttribute('data-original');
+        if (!original) return;
+
+        imageEl.removeAttribute('data-original');
+        const image = new Image();
+        image.onload = () => {
+            imageEl.src = original;
+        };
+        image.src = original;
     }
 
     /**
@@ -386,6 +653,22 @@ export default function (options) {
             swiperInstance.on('autoplayStart', onAutoplayStart);
             swiperInstance.on('autoplayStop', onAutoplayStop);
 
+            swiperInstance.on('zoomChange', (_swiper, scale, imageEl) => {
+                if (scale > 1) loadOriginal(imageEl);
+            });
+            swiperInstance.on('slideChange', () => {
+                if (galleryVideo?.item && galleryVideo.item !== getCurrentItem()) {
+                    galleryVideo.close();
+                    updateVideoControls();
+                }
+                if (!isAdvancing && !swiperInstance.autoplay?.running) isRunning = false;
+            });
+            swiperInstance.on('sliderFirstMove', onUserAction);
+            // A swipe already changes the slide while the finger moves, so only this event follows every change
+            swiperInstance.on('transitionEnd', onSlideShown);
+            isRunning = !!swiperInstance.autoplay?.running;
+            onSlideShown();
+
             if (useFakeZoomImage) {
                 swiperInstance.on('zoomChange', onZoomChange);
             }
@@ -415,6 +698,8 @@ export default function (options) {
     function getSwiperSlideHtmlFromItem(item) {
         return getSwiperSlideHtmlFromSlide({
             originalImage: getImgUrl(item, currentOptions.user),
+            screenImage: useFakeZoomImage ? null : getScreenImageUrl(item),
+            isVideo: !!galleryVideo && isVideo(item),
             Id: item.Id,
             ServerId: item.ServerId
         });
@@ -428,11 +713,16 @@ export default function (options) {
     function getSwiperSlideHtmlFromSlide(item) {
         let html = '';
         html += '<div class="swiper-slide" data-original="' + item.originalImage + '" data-itemid="' + item.Id + '" data-serverid="' + item.ServerId + '">';
-        html += '<div class="swiper-zoom-container">';
+        // Videos can't be zoomed
+        html += item.isVideo ? '<div class="galleryVideoPoster">' : '<div class="swiper-zoom-container">';
         if (useFakeZoomImage) {
             html += `<div class="swiper-zoom-fakeimg swiper-zoom-fakeimg-hidden" style="background-image: url('${item.originalImage}')"></div>`;
         }
-        html += '<img src="' + item.originalImage + '" class="swiper-slide-img">';
+        if (item.screenImage && item.screenImage !== item.originalImage) {
+            html += `<img src="${item.screenImage}" data-original="${item.originalImage}" class="swiper-slide-img">`;
+        } else if (item.originalImage) {
+            html += '<img src="' + item.originalImage + '" class="swiper-slide-img">';
+        }
         html += '</div>';
         if (item.title || item.subtitle) {
             html += '<div class="slideText">';
@@ -534,7 +824,10 @@ export default function (options) {
      * Starts the autoplay feature of the Swiper instance.
      */
     function play() {
-        if (swiperInstance.autoplay) {
+        isRunning = true;
+        if (galleryVideo?.item) {
+            if (galleryVideo.paused) galleryVideo.togglePlay();
+        } else if (swiperInstance.autoplay) {
             swiperInstance.autoplay.start();
         }
     }
@@ -543,6 +836,8 @@ export default function (options) {
      * Pauses the autoplay feature of the Swiper instance;
      */
     function pause() {
+        isRunning = false;
+        if (galleryVideo?.item) galleryVideo.pause();
         if (swiperInstance.autoplay) {
             swiperInstance.autoplay.stop();
         }
@@ -552,6 +847,11 @@ export default function (options) {
      * Toggles the autoplay feature of the Swiper instance.
      */
     function playPause() {
+        if (galleryVideo?.item) {
+            galleryVideo.togglePlay();
+            return;
+        }
+
         const paused = !dialog.querySelector('.btnSlideshowPause .material-icons').classList.contains('pause');
         if (paused) {
             play();
@@ -564,6 +864,10 @@ export default function (options) {
      * Closes the dialog and destroys the Swiper instance.
      */
     function onDialogClosed() {
+        galleryVideo?.destroy();
+        galleryVideo = null;
+        document.removeEventListener('keydown', onKeyDown, true);
+
         // Exits fullscreen
         fullscreenExit();
 
@@ -589,6 +893,9 @@ export default function (options) {
             slideToShow(bottom, 'down');
         }
 
+        const videoControls = galleryVideo?.item && dialog.querySelector('.galleryVideoControls');
+        if (videoControls) slideToShow(videoControls, 'down');
+
         const topActionButtons = dialog.querySelector('.topActionButtons');
         if (topActionButtons) slideToShow(topActionButtons, 'up');
 
@@ -605,6 +912,15 @@ export default function (options) {
      * Hides the OSD.
      */
     function hideOsd() {
+        // Keep the controls while they are needed
+        if (isSeeking || (galleryVideo?.item && (galleryVideo.paused || galleryVideo.failed))) {
+            startHideTimer();
+            return;
+        }
+
+        const videoControls = dialog.querySelector('.galleryVideoControls');
+        if (videoControls) slideToHide(videoControls, 'down');
+
         const bottom = dialog.querySelector('.slideshowBottomBar');
         if (bottom) {
             slideToHide(bottom, 'down');
@@ -742,6 +1058,21 @@ export default function (options) {
             obj.y = eventY;
         }
         showOsd();
+    }
+
+    /** Escape closes the slideshow, and the space bar plays and pauses videos. */
+    function onKeyDown(event) {
+        if (event.key === 'Escape' && !layoutManager.tv) {
+            event.stopPropagation();
+            dialogHelper.close(dialog);
+            return;
+        }
+
+        if (event.key !== ' ' || !galleryVideo?.item || event.target.closest?.('button, input')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        showOsd();
+        galleryVideo.togglePlay();
     }
 
     /**
