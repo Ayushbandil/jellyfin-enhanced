@@ -1,6 +1,8 @@
 const fg = require('fast-glob');
 const path = require('path');
 const { CleanWebpackPlugin } = require('clean-webpack-plugin');
+const fs = require('fs');
+
 const CopyPlugin = require('copy-webpack-plugin');
 const ForkTsCheckerWebpackPlugin = require('fork-ts-checker-webpack-plugin');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
@@ -80,7 +82,21 @@ const config = {
             patterns: [
                 {
                     from: 'assets',
-                    to: 'assets'
+                    to: 'assets',
+                    globOptions: { ignore: [ '**/download.*' ] }
+                },
+                {
+                    // Proxies and browsers can keep an old script for hours, which doesn't work with a newer page.
+                    // So the script is part of the page.
+                    from: 'assets/download.html',
+                    to: 'assets',
+                    transform: content => {
+                        const script = fs.readFileSync(path.resolve(__dirname, 'src/assets/download.js'), 'utf8');
+                        const tag = '<script src="download.js"></script>';
+                        const html = content.toString();
+                        if (!html.includes(tag)) throw new Error('download.html does not load download.js');
+                        return html.replace(tag, () => `<script>\n${script}</script>`);
+                    }
                 },
                 'config.json',
                 'robots.txt',

@@ -17,8 +17,6 @@
     const ids = (params.get('ids') || '').split(',').filter(function (id) {
         return /^[\da-f-]{32,36}$/i.test(id);
     });
-    if (!token || !ids.length) return;
-
     const ASKS_KEY = 'downloadAsksForName';
     /** Chrome drops downloads when more than about 10 start in a second. */
     const INTERVAL_MS = 500;
@@ -26,6 +24,12 @@
     const QUESTION_MS = 1500;
 
     const text = document.getElementById('text');
+    if (!token || !ids.length) {
+        text.textContent = 'This page has no list of files, for example because it was reloaded. '
+            + 'Go back to Jellyfin, select the files again and choose Download.';
+        return;
+    }
+
     const hint = document.getElementById('hint');
     const query = '?ApiKey=' + encodeURIComponent(token);
     let failed = 0;
