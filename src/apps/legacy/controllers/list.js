@@ -9,6 +9,7 @@ import libraryBrowser from 'scripts/libraryBrowser';
 import { playbackManager } from 'components/playback/playbackmanager';
 import AlphaPicker from 'components/alphaPicker/alphaPicker';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
+import './list.scss';
 import 'elements/emby-itemscontainer/emby-itemscontainer';
 import 'elements/emby-scroller/emby-scroller';
 import LibraryMenu from 'scripts/libraryMenu';
@@ -187,32 +188,13 @@ function modifyQueryWithFilters(instance, query) {
     return query;
 }
 
-function setSortButtonIcon(btnSortIcon, icon) {
-    btnSortIcon.classList.remove('arrow_downward');
-    btnSortIcon.classList.remove('arrow_upward');
-    btnSortIcon.classList.add(icon);
-}
-
 function updateSortText(instance) {
-    const btnSortText = instance.btnSortText;
+    const { sortBy } = instance.getSortValues();
+    const option = instance.getSortMenuOptions().find(({ value }) => value === sortBy);
+    if (!option) return;
 
-    if (btnSortText) {
-        const options = instance.getSortMenuOptions();
-        const values = instance.getSortValues();
-        const sortBy = values.sortBy;
-
-        for (const option of options) {
-            if (sortBy === option.value) {
-                btnSortText.innerHTML = globalize.translate('SortByValue', option.name);
-                break;
-            }
-        }
-
-        const btnSortIcon = instance.btnSortIcon;
-
-        if (btnSortIcon) {
-            setSortButtonIcon(btnSortIcon, values.sortOrder === 'Descending' ? 'arrow_downward' : 'arrow_upward');
-        }
+    for (const button of instance.sortButtons) {
+        button.title = globalize.translate('SortByValue', option.name);
     }
 }
 
@@ -243,6 +225,10 @@ function updateAlphaPickerState(instance) {
         }
     }
 }
+
+/** Libraries for all kinds of files have no type. */
+const MIXED_LIBRARY = 'mixed';
+const getLibraryType = library => library.CollectionType || MIXED_LIBRARY;
 
 /** Whether uploads can wait in a folder or below it. */
 function canHaveUploads(item) {
@@ -514,7 +500,8 @@ class ItemsView {
         }
 
         function updatePaging(startIndex, totalRecordCount, limit) {
-            const pagingHtml = libraryBrowser.getQueryPagingHtml({
+            const isPaged = limit > 0 && limit < totalRecordCount;
+            const pagingHtml = isPaged ? libraryBrowser.getQueryPagingHtml({
                 startIndex,
                 limit,
                 totalRecordCount,
@@ -523,10 +510,11 @@ class ItemsView {
                 addLayoutButton: false,
                 sortButton: false,
                 filterButton: false
-            });
+            }) : `<div class="listPaging"><span class="listCount">${totalRecordCount ?? 0}</span></div>`;
 
             for (const elem of view.querySelectorAll('.paging')) {
-                elem.innerHTML = pagingHtml;
+                // The count alone is only at the top
+                elem.innerHTML = isPaged || elem.closest('.listToolbar') ? pagingHtml : '';
             }
 
             for (const elem of view.querySelectorAll('.btnNextPage')) {
@@ -660,7 +648,8 @@ class ItemsView {
                     coverImage: true
                 });
             } else {
-                posterOptions.showParentTitle = settings.showTitle;
+                // The folder is already in the title of its page
+                posterOptions.showParentTitle = settings.showTitle && !canHaveUploads(item);
             }
 
             posterOptions.lines = lines;
@@ -694,7 +683,9 @@ class ItemsView {
         }
 
         function setTitle(item) {
-            LibraryMenu.setTitle(getTitle(item) || '');
+            const title = getTitle(item) || '';
+            LibraryMenu.setTitle(title);
+            view.querySelector('.listTitle').textContent = title;
 
             if (item && item.CollectionType === CollectionType.Playlists) {
                 hideOrShowAll(view.querySelectorAll('.btnNewItem'), false);
@@ -780,12 +771,46 @@ class ItemsView {
                 return globalize.translate('Videos');
             }
 
+            if (params.type === 'Photo') {
+                return globalize.translate('Photos');
+            }
+
+            if (params.type?.split(',').includes('Folder')) {
+                return globalize.translate('Folders');
+            }
+
             if (params.tag) {
                 return params.tag;
             }
         }
 
+        /** Shows everything on the page in the gallery, unless there is something else than photos and home videos. */
+        async function playInGallery(isShuffled) {
+            const currentItem = self.currentItem;
+            if (currentItem && !canHaveUploads(currentItem)) return false;
+
+            const { sortBy, sortOrder } = self.getSortValues();
+            const items = currentItem && !self.hasFilters && !params.type ?
+                [ currentItem ] :
+                (await getItems(self, self.params, currentItem, null, 0, 300)).Items;
+
+            return playbackManager.playAllInGallery({
+                serverId: params.serverId,
+                items,
+                sort: { SortBy: sortBy, SortOrder: sortOrder },
+                shuffle: isShuffled
+            });
+        }
+
         function play() {
+            playInGallery(false).then(isPlaying => {
+                if (!isPlaying) playInPlayer();
+            }).catch(err => {
+                console.error('[list] failed to open the gallery', err);
+            });
+        }
+
+        function playInPlayer() {
             const currentItem = self.currentItem;
 
             if (currentItem && !self.hasFilters) {
@@ -882,6 +907,14 @@ class ItemsView {
         }
 
         function shuffle() {
+            playInGallery(true).then(isPlaying => {
+                if (!isPlaying) shuffleInPlayer();
+            }).catch(err => {
+                console.error('[list] failed to open the gallery', err);
+            });
+        }
+
+        function shuffleInPlayer() {
             const currentItem = self.currentItem;
 
             if (currentItem && !self.hasFilters) {
@@ -902,9 +935,28 @@ class ItemsView {
             });
         }
 
+        /** Finds the kind of library that a folder is in. */
+        async function updateLibraryType(item) {
+            try {
+                if (item?.Type === 'Folder' || item?.Type === 'PhotoAlbum') {
+                    const apiClient = ServerConnections.getApiClient(item.ServerId);
+                    const ancestors = await apiClient.getAncestorItems(item.Id, apiClient.getCurrentUserId());
+                    if (self.currentItem !== item) return;
+                    const library = ancestors.find(ancestor => ancestor.Type === 'CollectionFolder');
+                    self.libraryType = library ? getLibraryType(library) : null;
+                }
+            } catch (err) {
+                console.error('[list] failed to get the library', err);
+            }
+            self.itemsContainer?.toggleAttribute('data-mixedlibrary', self.libraryType === MIXED_LIBRARY);
+        }
+
         const self = this;
         self.params = params;
         this.itemsContainer = view.querySelector('.itemsContainer');
+
+        // Such as all favorite photos: a list of files from many folders
+        if (!params.parentId) this.itemsContainer.setAttribute('data-gallerylist', '');
 
         if (params.parentId) {
             this.itemsContainer.setAttribute('data-parentid', params.parentId);
@@ -947,8 +999,6 @@ class ItemsView {
             }
         }
 
-        this.btnSortText = view.querySelector('.btnSortText');
-        this.btnSortIcon = view.querySelector('.btnSortIcon');
         bindAll(view.querySelectorAll('.btnNewItem'), 'click', onNewItemClick.bind(this));
         this.alphaPickerElement = view.querySelector('.alphaPicker');
         self.itemsContainer.fetchData = fetchData;
@@ -970,6 +1020,8 @@ class ItemsView {
                 }
 
                 self.currentItem = item;
+                self.libraryType = item?.Type === 'CollectionFolder' ? getLibraryType(item) : null;
+                updateLibraryType(item);
                 const refresh = !isRestored;
                 self.itemsContainer.resume({
                     refresh: refresh
@@ -1072,8 +1124,6 @@ class ItemsView {
             self.itemsContainer = null;
             self.filterButtons = null;
             self.sortButtons = null;
-            self.btnSortText = null;
-            self.btnSortIcon = null;
             self.alphaPickerElement = null;
         });
     }
@@ -1245,7 +1295,8 @@ class ItemsView {
         const filters = [];
         const params = this.params;
 
-        if (canHaveUploads(this.currentItem)) {
+        // The library is only known for sure a moment after the folder
+        if (canHaveUploads(this.currentItem) && (!this.libraryType || [ 'homevideos', 'photos' ].includes(this.libraryType))) {
             filters.push('IsUnsynced');
         }
 
@@ -1340,7 +1391,7 @@ class ItemsView {
             showTitle = false;
         } else if ([ 'Audio', 'MusicAlbum', 'MusicArtist', 'Person', 'Programs', 'Recordings', 'nextup', 'tag' ].includes(params.type)) {
             showTitle = true;
-        } else if (item && item.Type !== 'PhotoAlbum') {
+        } else if (item) {
             showTitle = true;
         }
 

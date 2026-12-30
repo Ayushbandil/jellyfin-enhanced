@@ -18,7 +18,7 @@ const UNSYNCED_ORDER = 'Unsynced' as ItemSortBy;
 export const isUploadsTab = (viewType?: LibraryTab, collectionType?: CollectionType) => (
     collectionType === CollectionType.Homevideos
     && !!viewType
-    && [ LibraryTab.Folders, LibraryTab.Photos, LibraryTab.Videos ].includes(viewType)
+    && [ LibraryTab.Folders, LibraryTab.Photos, LibraryTab.PhotoAlbums, LibraryTab.Videos ].includes(viewType)
 );
 
 /** Whether the settings only show uploads that are not in the library yet. */

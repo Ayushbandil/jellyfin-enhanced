@@ -4,6 +4,7 @@ import Button from '@mui/material/Button';
 import PlayArrow from '@mui/icons-material/PlayArrow';
 
 import { useLibrary } from 'apps/modern/features/libraries/hooks/useLibrary';
+import { getContents } from 'apps/modern/features/libraries/utils/galleryQuery';
 import { playbackManager } from 'components/playback/playbackmanager';
 import globalize from 'lib/globalize';
 import { getFiltersQuery } from 'utils/items';
@@ -35,10 +36,17 @@ const PlayAllButton: FC<PlayAllButtonProps> = ({
     const totalRecordCount = itemsResult?.data?.TotalRecordCount ?? 0;
 
     const play = useCallback(() => {
-        // For the Homevideos library Videos tab, pass items directly to playback since
-        // the playback manager hardcodes MediaTypes: 'Photo' for the Homevideos library
-        // which would exclude videos from the queue
-        if (item && !hasFilters && !(viewType === LibraryTab.Videos && collectionType === CollectionType.Homevideos)) {
+        if (item && collectionType === CollectionType.Homevideos) {
+            playbackManager.playAllInGallery({
+                serverId: item.ServerId || '',
+                ...getContents(item, items, viewType, hasFilters, libraryViewSettings)
+            }).catch(err => {
+                console.error('[PlayAllButton] failed to open the gallery', err);
+            });
+            return;
+        }
+
+        if (item && !hasFilters) {
             playbackManager.play({
                 items: [item],
                 autoplay: true,

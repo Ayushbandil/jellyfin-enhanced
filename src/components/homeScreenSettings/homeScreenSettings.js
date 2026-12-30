@@ -194,7 +194,7 @@ function getLandingScreenOptions(type) {
                 value: LibraryTab.Photos
             },
             {
-                name: globalize.translate('HeaderPhotoAlbums'),
+                name: globalize.translate('HeaderAllFolders'),
                 value: LibraryTab.PhotoAlbums
             },
             {

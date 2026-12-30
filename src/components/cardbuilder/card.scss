@@ -457,6 +457,11 @@ button::-moz-focus-inner {
     &.paper-icon-button-light {
         color: rgba(255, 255, 255, 0.76);
     }
+
+    /* The same size as the buttons on the legacy pages, so that two of them fit on a small cover */
+    &.MuiIconButton-root:not(.cardOverlayButton-hover) {
+        font-size: 88%;
+    }
 }
 
 .cardOverlayButton-br {

@@ -5,6 +5,7 @@ import Shuffle from '@mui/icons-material/Shuffle';
 import Button from '@mui/material/Button';
 
 import { useLibrary } from 'apps/modern/features/libraries/hooks/useLibrary';
+import { getContents } from 'apps/modern/features/libraries/utils/galleryQuery';
 import { playbackManager } from 'components/playback/playbackmanager';
 import globalize from 'lib/globalize';
 import { getFiltersQuery } from 'utils/items';
@@ -36,10 +37,18 @@ const ShuffleButton: FC<ShuffleButtonProps> = ({
     const totalRecordCount = itemsResult?.data?.TotalRecordCount ?? 0;
 
     const shuffle = useCallback(() => {
-        // For the Homevideos library Videos tab, pass items directly to playback since
-        // the playback manager hardcodes MediaTypes: 'Photo' for the Homevideos library
-        // which would exclude videos from the queue
-        if (item && !hasFilters && !(viewType === LibraryTab.Videos && collectionType === CollectionType.Homevideos)) {
+        if (item && collectionType === CollectionType.Homevideos) {
+            playbackManager.playAllInGallery({
+                serverId: item.ServerId || '',
+                ...getContents(item, items, viewType, hasFilters, libraryViewSettings),
+                shuffle: true
+            }).catch(err => {
+                console.error('[ShuffleButton] failed to open the gallery', err);
+            });
+            return;
+        }
+
+        if (item && !hasFilters) {
             playbackManager.shuffle(item);
         } else {
             playbackManager.play({

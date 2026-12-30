@@ -9,20 +9,17 @@ import type { ItemDto } from 'types/base/models/item-dto';
 import Events, { type Event } from 'utils/events';
 import { queryClient } from 'utils/query/queryClient';
 
-interface UploadButtonProps {
-    item: ItemDto
-    user?: UserDto
-}
-
 type UploadFolderInfo = NonNullable<Awaited<ReturnType<typeof uploadManager.getFolderInfo>>>;
 
-/** Uploads into a library. It is only visible to users who can do that. */
-const UploadButton: FC<UploadButtonProps> = ({ item, user }) => {
+/** Finds out if the user can upload into a library, and lets files be dropped there. */
+export const useUploadInfo = (item?: ItemDto, user?: UserDto) => {
     const [ info, setInfo ] = useState<UploadFolderInfo | null>(null);
 
     useEffect(() => {
-        let isCurrent = true;
         setInfo(null);
+        if (!item) return;
+
+        let isCurrent = true;
         uploadManager.getFolderInfo(item, user).then(result => {
             if (!isCurrent) return;
             setInfo(result);
@@ -38,6 +35,8 @@ const UploadButton: FC<UploadButtonProps> = ({ item, user }) => {
     }, [ item, user ]);
 
     useEffect(() => {
+        if (!item) return;
+
         const onShown = (_e: Event, folderId: string) => {
             if (folderId === item.Id) void queryClient.invalidateQueries({ queryKey: [ 'User', user?.Id, 'Items' ] });
         };
@@ -46,20 +45,26 @@ const UploadButton: FC<UploadButtonProps> = ({ item, user }) => {
         return () => {
             Events.off(uploadManager, 'uploadsshown', onShown);
         };
-    }, [ item.Id, user?.Id ]);
+    }, [ item, user?.Id ]);
 
+    return info;
+};
+
+interface UploadButtonProps {
+    item: ItemDto
+    info: UploadFolderInfo
+}
+
+/** Uploads into a library. It is only there for users who can do that. */
+const UploadButton: FC<UploadButtonProps> = ({ item, info }) => {
     const onClick = useCallback((e: MouseEvent<HTMLButtonElement>) => {
-        if (!info) return;
         uploadManager.pick(item, info, e.currentTarget).catch(err => {
             console.error('[UploadButton] failed to pick files', err);
         });
     }, [ info, item ]);
 
-    if (!info) return null;
-
     return (
         <Button
-            variant='contained'
             className='btnUpload'
             title={globalize.translate('Upload')}
             onClick={onClick}

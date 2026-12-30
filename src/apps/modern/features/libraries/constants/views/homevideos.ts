@@ -25,7 +25,7 @@ const photoAlbumsTabContent: LibraryTabContent = {
     collectionType: CollectionType.Homevideos,
     isBtnPlayAllEnabled: true,
     isBtnShuffleEnabled: true,
-    itemType: [BaseItemKind.PhotoAlbum]
+    itemType: [BaseItemKind.Folder, BaseItemKind.PhotoAlbum]
 };
 
 const videosTabContent: LibraryTabContent = {

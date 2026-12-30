@@ -47,6 +47,8 @@ export interface ItemsContainerProps {
     queryKey?: QueryKey;
     /** What the gallery shows after a tap on an item. Without it, that is the folder of the item. */
     galleryQuery?: Record<string, unknown>
+    /** Whether the items are from a library for all kinds of files, where home videos look like films. */
+    isMixedLibrary?: boolean
 }
 
 const ItemsContainer: FC<PropsWithChildren<ItemsContainerProps>> = ({
@@ -60,6 +62,7 @@ const ItemsContainer: FC<PropsWithChildren<ItemsContainerProps>> = ({
     reloadItems,
     getItemsHtml,
     galleryQuery,
+    isMixedLibrary,
     children
 }) => {
     const queryClient = useQueryClient();
@@ -404,6 +407,7 @@ const ItemsContainer: FC<PropsWithChildren<ItemsContainerProps>> = ({
             ref={itemsContainerRef}
             className={itemsContainerClass}
             data-galleryquery={galleryQuery && JSON.stringify(galleryQuery)}
+            data-mixedlibrary={isMixedLibrary ? '' : undefined}
         >
             {children}
         </Box>

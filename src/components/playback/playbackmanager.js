@@ -20,9 +20,11 @@ import globalize from '../../lib/globalize';
 import loading from '../loading/loading';
 import { appHost } from '../apphost';
 import alert from '../alert';
+import layoutManager from '../layoutManager';
 import { hideCurtain } from '../slideshow/galleryCurtain';
+import { canContainGalleryItems, collectGalleryItems, isGalleryItem, loadItemsInOrder } from '../slideshow/galleryItems';
 import { cancelPreparation } from '../slideshow/galleryStream';
-import { prepareVideo } from '../slideshow/galleryVideo';
+import { allowPlayback, prepareVideo } from '../slideshow/galleryVideo';
 import { includesAny } from '../../utils/container.ts';
 import { getItems } from '../../utils/jellyfin-apiclient/getItems.ts';
 import { getItemBackdropImageUrl } from '../../utils/jellyfin-apiclient/backdropImage';
@@ -154,7 +156,7 @@ function getItemsForPlayback(serverId, query, isGallery = false) {
         }
         query.Fields = isGallery ?
             // The gallery only needs the file type of photos, and large folders take long with more
-            [ItemFields.Path] :
+            [ItemFields.Path, ...(query.Fields ?? [])] :
             [ItemFields.Chapters, ItemFields.MediaSources, ItemFields.Trickplay];
         query.ExcludeLocationTypes = 'Virtual';
         query.EnableTotalRecordCount = false;
@@ -1046,7 +1048,7 @@ export class PlaybackManager {
         self.canPlay = function (item) {
             const itemType = item.Type;
 
-            if (itemType === 'Book' || itemType === 'PhotoAlbum' || itemType === 'MusicGenre' || itemType === 'Season' || itemType === 'Series' || itemType === 'BoxSet' || itemType === 'MusicAlbum' || itemType === 'MusicArtist' || itemType === 'Playlist') {
+            if (itemType === 'Book' || itemType === 'PhotoAlbum' || itemType === 'Folder' || itemType === 'MusicGenre' || itemType === 'Season' || itemType === 'Series' || itemType === 'BoxSet' || itemType === 'MusicAlbum' || itemType === 'MusicArtist' || itemType === 'Playlist') {
                 return true;
             }
 
@@ -1933,6 +1935,18 @@ export class PlaybackManager {
 
         /** Gets the photos and videos of the folder that an item is in. */
         async function getGalleryItems(item, serverId, options, queryOptions) {
+            const { ItemIds, PlaylistId, IsHomeVideo, ...query } = queryOptions;
+            if (ItemIds || PlaylistId) {
+                const apiClient = ServerConnections.getApiClient(serverId);
+                const list = ItemIds ?
+                    await loadItemsInOrder(apiClient, ItemIds) :
+                    (await getItemsForPlayback(serverId, { ParentId: PlaylistId, Limit: UNLIMITED_ITEMS }, true)).Items;
+                // Films in the same list have an own page and player
+                const items = list.filter(isGalleryItem);
+                options.startIndex = items.findIndex(i => i.Id === item.Id);
+                return { Items: items };
+            }
+
             const result = await getItemsForPlayback(serverId, mergePlaybackQueries({
                 ParentId: item.ParentId,
                 Filters: 'IsNotFolder',
@@ -1940,8 +1954,11 @@ export class PlaybackManager {
                 Recursive: false,
                 SortBy: options.shuffle ? 'Random' : 'SortName',
                 MediaTypes: 'Photo,Video',
-                Limit: UNLIMITED_ITEMS
-            }, queryOptions), true);
+                Limit: UNLIMITED_ITEMS,
+                Fields: IsHomeVideo ? [ItemFields.ProviderIds] : undefined
+            }, query), true);
+            // In a mixed library, films stay on their own page
+            if (IsHomeVideo) result.Items = result.Items.filter(i => i.Id === item.Id || !Object.keys(i.ProviderIds ?? {}).length);
 
             options.startIndex = Math.max(result.Items.findIndex(i => i.Id === item.Id), 0);
             return result;
@@ -1968,6 +1985,47 @@ export class PlaybackManager {
                 cancelPreparation();
                 hideCurtain();
                 showPlaybackInfoErrorMessage(self, 'PlaybackErrorDefault');
+            }
+        };
+
+        /** Whether this screen plays, and has the gallery. */
+        function hasGallery() {
+            return !layoutManager.tv && (!self._currentPlayer || self._currentPlayer.isLocalPlayer);
+        }
+
+        /**
+         * Plays photos and home videos in the gallery, also if they are in folders, playlists or collections.
+         * @param {Object} options
+         * @param {string} options.serverId - The server.
+         * @param {Object[]} [options.items] - What to play. Folders include everything inside them.
+         * @param {Object} [options.query] - A query for what to play, instead of the items.
+         * @param {Object} [options.sort] - SortBy and SortOrder for the contents of folders.
+         * @param {boolean} [options.shuffle] - Whether the order is random.
+         * @returns {Promise<boolean>} False if the gallery can't show all of it. Nothing has started then.
+         */
+        self.playAllInGallery = async function ({ serverId, items, query, sort, shuffle }) {
+            if (!hasGallery()) return false;
+            // This has to happen during the tap, see galleryVideo
+            allowPlayback();
+
+            loading.show();
+            try {
+                const apiClient = ServerConnections.getApiClient(serverId);
+                if (query) {
+                    items = (await getItemsForPlayback(serverId, {
+                        ...query,
+                        ...(shuffle && { SortBy: 'Random' }),
+                        Limit: UNLIMITED_ITEMS
+                    }, true)).Items;
+                }
+                const contents = await collectGalleryItems(apiClient, items, sort, shuffle);
+                if (!contents) return false;
+
+                const gallery = players.find(p => p.id === 'photoplayer');
+                await gallery.play({ items: contents, startIndex: 0, autoplay: true });
+                return true;
+            } finally {
+                loading.hide();
             }
         };
 
@@ -2139,6 +2197,9 @@ export class PlaybackManager {
         self.play = async function (options) {
             normalizePlayOptions(options);
 
+            // This has to happen during the tap, before anything is loaded
+            if (hasGallery() && (options.ids || options.items?.some(canContainGalleryItems))) allowPlayback();
+
             if (self._currentPlayer) {
                 if (options.enableRemotePlayers === false && !self._currentPlayer.isLocalPlayer) {
                     throw new Error('Remote players are disabled');
@@ -2163,6 +2224,16 @@ export class PlaybackManager {
                 items = (await getItemsForPlayback(options.serverId, {
                     Ids: options.ids.join(',')
                 })).Items;
+            }
+
+            // One place to look at photos and home videos, whatever they are in
+            if (items.length === 1 && canContainGalleryItems(items[0]) && await self.playAllInGallery({
+                serverId: items[0].ServerId,
+                items,
+                sort: options.queryOptions,
+                shuffle: options.shuffle
+            })) {
+                return;
             }
 
             // Prepare the list of items

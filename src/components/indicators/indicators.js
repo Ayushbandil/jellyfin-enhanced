@@ -81,11 +81,16 @@ export function enablePlayedIndicator(item) {
     return itemHelper.canMarkPlayed(item);
 }
 
+/** Shows the total of a folder, library, show or list. */
+export function getCountIndicatorHtml(count) {
+    return '<div class="countIndicator folderCountIndicator indicator">' + formatCountIndicator(count) + '</div>';
+}
+
 export function getPlayedIndicatorHtml(item) {
     // Folders show their total, so that it doesn't depend on what is in them or what was watched
     const folderItemCount = getFolderItemCount(item);
     if (folderItemCount !== undefined) {
-        const countHtml = '<div class="countIndicator folderCountIndicator indicator">' + formatCountIndicator(folderItemCount) + '</div>';
+        const countHtml = getCountIndicatorHtml(folderItemCount);
         return folderItemCount && item.UserData?.Played ? countHtml + playedIndicatorHtml : countHtml;
     }
 

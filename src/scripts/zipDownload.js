@@ -119,12 +119,14 @@ async function askHowToSave(info, name, separateCount) {
  * @param {string[]} options.itemIds The items. Folders include everything inside them.
  * @param {string} options.serverId The server.
  * @param {string} [options.name] The name of the item, if there is only one.
+ * @param {string} [options.mediaType] Only includes files of this type, 'Photo' or 'Video'.
  * @returns {Promise<boolean>} True if the download was started.
  */
-export async function downloadAsZip({ itemIds, serverId, name }) {
+export async function downloadAsZip({ itemIds, serverId, name, mediaType }) {
     const apiClient = ServerConnections.getApiClient(serverId);
     const api = ServerConnections.getApi(serverId);
     const ids = itemIds.join(',');
+    const type = mediaType ? { mediaType } : {};
 
     let info;
     loading.show();
@@ -132,7 +134,7 @@ export async function downloadAsZip({ itemIds, serverId, name }) {
         info = await apiClient.ajax({
             type: 'POST',
             url: apiClient.getUrl('Items/Download/Zip/Info'),
-            data: new URLSearchParams({ ids }).toString(),
+            data: new URLSearchParams({ ids, ...type }).toString(),
             contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
             dataType: 'json'
         });
@@ -150,7 +152,7 @@ export async function downloadAsZip({ itemIds, serverId, name }) {
     }
 
     loading.show();
-    const files = await getSeparateFiles(serverId, itemIds, info.FileCount);
+    const files = await getSeparateFiles(serverId, itemIds, info.FileCount, mediaType);
     loading.hide();
     // Photos and videos without folders. A single one never needs a question.
     const isSmallSelection = files?.length === itemIds.length && files.every(id => itemIds.includes(id))
@@ -175,7 +177,7 @@ export async function downloadAsZip({ itemIds, serverId, name }) {
     if (itemIds.length <= MAX_IDS_IN_URL) {
         const title = name || globalize.translate('Download');
         download([{
-            url: api.getUri('/Items/Download/Zip', { ids, ...authorization }),
+            url: api.getUri('/Items/Download/Zip', { ids, ...type, ...authorization }),
             itemId: itemIds[0],
             serverId,
             title,

@@ -208,9 +208,18 @@ function getItemInfoFromCard(card) {
 }
 
 /** Gets what the gallery shows, so that swiping follows the order on the screen. */
-function getGalleryQuery(itemsContainer, sortParentId) {
+function getGalleryQuery(card, itemsContainer, sortParentId) {
     const query = itemsContainer?.getAttribute('data-galleryquery');
     if (query) return JSON.parse(query);
+
+    const playlistId = card.getAttribute('data-playlistid');
+    if (playlistId) return { PlaylistId: playlistId };
+
+    // Favorites and collections are lists that someone made, so they are followed instead of the folder of the file
+    if (itemsContainer?.hasAttribute('data-gallerylist')) {
+        const cards = itemsContainer.querySelectorAll('.card[data-id], .listItem[data-id]');
+        return { ItemIds: Array.from(new Set(Array.from(cards, c => c.getAttribute('data-id')))) };
+    }
 
     const sortValues = userSettings.getSortValuesLegacy(sortParentId, 'SortName');
     return {
@@ -220,6 +229,24 @@ function getGalleryQuery(itemsContainer, sortParentId) {
 }
 
 const GALLERY_ACTIONS = [ ItemAction.Link, ItemAction.Play, ItemAction.Resume ];
+
+/** A library for all kinds of files treats every video as a film. Without any details about it, it is a home video. */
+async function openVideoOfMixedLibrary(card, item, showDetails) {
+    try {
+        const apiClient = ServerConnections.getApiClient(item.ServerId);
+        const { ProviderIds } = await apiClient.getItem(apiClient.getCurrentUserId(), item.Id);
+        if (Object.keys(ProviderIds ?? {}).length) {
+            showDetails();
+            return;
+        }
+        showCurtain(card);
+        await playbackManager.playInGallery(item, { SortBy: 'SortName', IsHomeVideo: true });
+    } catch (err) {
+        console.error('[shortcuts] failed to open the video', err);
+        hideCurtain();
+        showDetails();
+    }
+}
 
 /**
  * Photos and home videos open in the gallery, unless something else than this screen plays them.
@@ -274,20 +301,29 @@ function executeAction(card, target, action) {
         allowPlayback();
 
         // The menu of the item still offers the normal player
-        if (GALLERY_ACTIONS.includes(action)) {
+        const isPlaylistItem = action === ItemAction.PlayAllFromHere && card.getAttribute('data-playlistid');
+        if (GALLERY_ACTIONS.includes(action) || isPlaylistItem) {
             showCurtain(card);
-            playbackManager.playInGallery(item, getGalleryQuery(itemsContainer, sortParentId)).catch(hideCurtain);
+            playbackManager.playInGallery(item, getGalleryQuery(card, itemsContainer, sortParentId)).catch(hideCurtain);
             return;
         }
     }
 
     switch (action) {
-        case ItemAction.Link:
-            appRouter.showItem(item, {
+        case ItemAction.Link: {
+            const showDetails = () => appRouter.showItem(item, {
                 context: card.getAttribute('data-context'),
                 parentId: card.getAttribute('data-parentid')
             });
+
+            if (type === 'Movie' && itemsContainer?.hasAttribute('data-mixedlibrary') && opensInGallery({ Type: 'Video' })) {
+                allowPlayback();
+                openVideoOfMixedLibrary(card, item, showDetails);
+            } else {
+                showDetails();
+            }
             break;
+        }
         case ItemAction.ProgramDialog:
             showProgramDialog(item);
             break;
@@ -307,7 +343,7 @@ function executeAction(card, target, action) {
                     ids: [playableItemId],
                     startPositionTicks: startPositionTicks,
                     serverId: serverId,
-                    queryOptions: item.MediaType === 'Photo' ? getGalleryQuery(itemsContainer, sortParentId) : {
+                    queryOptions: item.MediaType === 'Photo' ? getGalleryQuery(card, itemsContainer, sortParentId) : {
                         SortBy: sortValues.sortBy,
                         SortOrder: sortValues.sortOrder
                     }

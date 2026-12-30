@@ -3,9 +3,31 @@ import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models/base
 import cardBuilder from 'components/cardbuilder/cardBuilder';
 import { getBackdropShape } from 'components/cardbuilder/utils/shape';
 import imageLoader from 'components/images/imageLoader';
+import { getCountIndicatorHtml } from 'components/indicators/indicators';
 import globalize from 'lib/globalize';
+import { ServerConnections } from 'lib/jellyfin-apiclient';
+import { getFolderItemCount } from 'utils/folderItemCount';
 
 import type { SectionOptions } from './section';
+
+/** Adds the totals afterwards, because counting large libraries must not hold up the page. */
+async function addCounts(elem: HTMLElement) {
+    const apiClient = ServerConnections.currentApiClient();
+    if (!apiClient) return;
+
+    const { Items } = await apiClient.getJSON(apiClient.getUrl('UserViews', {
+        userId: apiClient.getCurrentUserId(),
+        includeItemCounts: true
+    })) as { Items: BaseItemDto[] };
+
+    for (const view of Items) {
+        const count = getFolderItemCount(view);
+        const container = elem.querySelector(`.card[data-id="${view.Id}"] .cardIndicators`);
+        if (count !== undefined && container && !container.querySelector('.countIndicator')) {
+            container.insertAdjacentHTML('beforeend', getCountIndicatorHtml(count));
+        }
+    }
+}
 
 export function loadLibraryTiles(
     elem: HTMLElement,
@@ -43,4 +65,10 @@ export function loadLibraryTiles(
 
     elem.innerHTML = html;
     imageLoader.lazyChildren(elem);
+
+    if (userViews.length) {
+        addCounts(elem).catch(err => {
+            console.error('[libraryTiles] failed to count the items', err);
+        });
+    }
 }

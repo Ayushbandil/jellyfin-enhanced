@@ -1,31 +1,15 @@
-import { LocationType } from '@jellyfin/sdk/lib/generated-client/models/location-type';
 import React, { type FC } from 'react';
 import ButtonGroup from '@mui/material/ButtonGroup';
 import classNames from 'classnames';
 
 import { appRouter } from 'components/router/appRouter';
 import { ItemAction } from 'constants/itemAction';
-import { ItemKind } from 'types/base/models/item-kind';
-import { ItemMediaKind } from 'types/base/models/item-media-kind';
 import type { ItemDto } from 'types/base/models/item-dto';
 import type { CardOptions } from 'types/cardOptions';
 
+import { getCoverButtons } from '../utils/coverButtons';
 import PlayArrowIconButton from '../../common/PlayArrowIconButton';
 import MoreVertIconButton from '../../common/MoreVertIconButton';
-
-const sholudShowOverlayPlayButton = (
-    overlayPlayButton: boolean | undefined,
-    item: ItemDto
-) => {
-    return (
-        overlayPlayButton
-        && !item.IsPlaceHolder
-        && (item.LocationType !== LocationType.Virtual
-            || !item.MediaType
-            || item.Type === ItemKind.Program)
-        && item.Type !== ItemKind.Person
-    );
-};
 
 interface CardOverlayButtonsProps {
     action: ItemAction;
@@ -38,16 +22,7 @@ const CardOverlayButtons: FC<CardOverlayButtonsProps> = ({
     item,
     cardOptions
 }) => {
-    let overlayPlayButton = cardOptions.overlayPlayButton;
-
-    if (
-        overlayPlayButton == null
-        && !cardOptions.overlayMoreButton
-        && !cardOptions.overlayInfoButton
-        && !cardOptions.cardLayout
-    ) {
-        overlayPlayButton = item.MediaType === ItemMediaKind.Video;
-    }
+    const { play, more } = getCoverButtons(item, cardOptions);
 
     const url = appRouter.getRouteUrl(item, {
         parentId: cardOptions.parentId
@@ -87,21 +62,24 @@ const CardOverlayButtons: FC<CardOverlayButtonsProps> = ({
                     className={centerPlayButtonClass}
                     action={ItemAction.Play}
                     title='Play'
+                    iconClassName='cardOverlayButtonIcon'
                 />
             )}
 
             <ButtonGroup className='cardOverlayButton-br'>
-                {sholudShowOverlayPlayButton(overlayPlayButton, item) && (
+                {play && (
                     <PlayArrowIconButton
                         className={btnCssClass}
                         action={ItemAction.Play}
                         title='Play'
+                        iconClassName='cardOverlayButtonIcon'
                     />
                 )}
 
-                {cardOptions.overlayMoreButton && (
+                {more && (
                     <MoreVertIconButton
                         className={btnCssClass}
+                        iconClassName='cardOverlayButtonIcon'
                     />
                 )}
             </ButtonGroup>

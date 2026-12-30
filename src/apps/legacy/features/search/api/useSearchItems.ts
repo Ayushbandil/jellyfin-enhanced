@@ -81,14 +81,11 @@ export const useSearchItems = (
             );
 
             if (searchData.Items) {
-                for (const itemType of itemTypes) {
-                    const items: BaseItemDto[] = [];
-                    for (const searchItem of searchData.Items) {
-                        if (searchItem.Type === itemType) {
-                            items.push(searchItem);
-                        }
-                    }
-                    addSection(sections, getTitleFromType(itemType), items, getCardOptionsFromType(itemType));
+                // Folders with and without photos have different types, but the same title
+                for (const title of new Set(itemTypes.map(getTitleFromType))) {
+                    const types = itemTypes.filter(itemType => getTitleFromType(itemType) === title);
+                    const items: BaseItemDto[] = searchData.Items.filter(({ Type }) => !!Type && types.includes(Type));
+                    addSection(sections, title, items, getCardOptionsFromType(types[0]));
                 }
             }
 

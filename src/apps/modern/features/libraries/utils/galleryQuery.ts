@@ -1,8 +1,10 @@
 import type { CollectionType } from '@jellyfin/sdk/lib/generated-client/models/collection-type';
 import { BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models/base-item-kind';
 
+import type { ItemDto } from 'types/base/models/item-dto';
 import type { LibraryViewSettings, ParentId } from 'types/library';
 import { LibraryTab } from 'types/libraryTab';
+import { getAlphaPickerQuery } from 'utils/items';
 import { isOnlyUnsynced, isUploadsTab, UNSYNCED_FILTER, withUnsyncedFirst } from 'utils/unsynced';
 
 /** How many items before and after the page can be reached in the gallery. */
@@ -46,5 +48,40 @@ export function getGalleryQuery(
         IncludeItemTypes: itemType,
         StartIndex: first,
         Limit: startIndex - first + MAX_PAGE_SIZE + MARGIN
+    };
+}
+
+/**
+ * Describes everything that a tab of a home video library shows, for Play All and Shuffle.
+ * Folders include everything inside them.
+ */
+export function getContents(
+    library: ItemDto,
+    items: ItemDto[],
+    viewType: LibraryTab,
+    hasFilters: boolean,
+    settings: LibraryViewSettings
+) {
+    const itemType = ITEM_TYPES[viewType];
+    if (itemType) {
+        const { nameLessThan, nameStartsWith } = getAlphaPickerQuery(settings);
+        return {
+            query: {
+                ParentId: library.Id,
+                Recursive: true,
+                IncludeItemTypes: itemType,
+                SortBy: withUnsyncedFirst(settings.SortBy).join(','),
+                SortOrder: settings.SortOrder,
+                Filters: settings.Filters?.Status?.join(','),
+                ...(nameLessThan && { NameLessThan: nameLessThan }),
+                ...(nameStartsWith && { NameStartsWith: nameStartsWith })
+            }
+        };
+    }
+
+    return {
+        // All folders are listed one by one, also those inside others, and together they are the library
+        items: hasFilters ? items : [ library ],
+        sort: { SortBy: settings.SortBy, SortOrder: settings.SortOrder }
     };
 }

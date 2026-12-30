@@ -167,8 +167,8 @@ function getSections() {
         overlayText: false,
         centerText: true
     }, {
-        name: 'HeaderPhotoAlbums',
-        types: 'PhotoAlbum',
+        name: 'Folders',
+        types: 'Folder,PhotoAlbum',
         shape: getBackdropShape(enableScrollX()),
         showTitle: true,
         overlayPlayButton: true,
@@ -193,7 +193,7 @@ function getFetchDataFn(section) {
             SortOrder: 'Ascending',
             Filters: 'IsFavorite',
             Recursive: true,
-            Fields: section.types === 'PhotoAlbum' ? 'PrimaryImageAspectRatio,RecursiveItemCount' : 'PrimaryImageAspectRatio',
+            Fields: section.types === 'Folder,PhotoAlbum' ? 'PrimaryImageAspectRatio,RecursiveItemCount' : 'PrimaryImageAspectRatio',
             CollapseBoxSetItems: false,
             ExcludeLocationTypes: 'Virtual',
             EnableTotalRecordCount: false
@@ -315,7 +315,7 @@ function createSections(instance, elem, apiClient) {
         }
 
         html += '</div>';
-        html += '<div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale" data-centerfocus="true"><div is="emby-itemscontainer" class="itemsContainer scrollSlider focuscontainer-x" data-monitor="markfavorite"></div></div>';
+        html += '<div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale" data-centerfocus="true"><div is="emby-itemscontainer" class="itemsContainer scrollSlider focuscontainer-x" data-monitor="markfavorite" data-gallerylist></div></div>';
         html += '</div>';
     }
 

@@ -46,9 +46,10 @@ export function openDownloadPage(serverId, ids, type) {
  * @param {string} serverId The server.
  * @param {string[]} itemIds The items. Folders include everything inside them.
  * @param {number} fileCount The number of files that the ZIP file would have.
+ * @param {string} [mediaType] Only includes files of this type.
  * @returns {Promise<string[]|null>} The files, or null if they can't be saved one by one.
  */
-export async function getSeparateFiles(serverId, itemIds, fileCount) {
+export async function getSeparateFiles(serverId, itemIds, fileCount, mediaType) {
     // The ZIP file can also have a poster and more for each video
     if (!canSaveSeparateFiles() || fileCount > 5 * MAX_SEPARATE_FILES || itemIds.length > MAX_SEPARATE_FILES) return null;
 
@@ -67,7 +68,7 @@ export async function getSeparateFiles(serverId, itemIds, fileCount) {
             const { Items } = await apiClient.getItems(userId, {
                 ParentId: folder.Id,
                 Recursive: true,
-                MediaTypes: 'Photo,Video',
+                MediaTypes: mediaType || 'Photo,Video',
                 EnableImages: false,
                 EnableUserData: false,
                 Limit: MAX_SEPARATE_FILES + 1

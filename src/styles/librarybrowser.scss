@@ -1386,26 +1386,6 @@ div:not(.sectionTitleContainer-cards) > .sectionTitle-cards {
     color: inherit !important;
 }
 
-.itemsViewSettingsContainer {
-    justify-content: center;
-}
-
-@media all and (min-width: 40em) {
-    .listIconButton-autohide {
-        display: none !important;
-    }
-}
-
-@media all and (max-width: 40em) {
-    .listTextButton-autohide {
-        display: none !important;
-    }
-}
-
-.itemsViewSettingsContainer > .button-flat {
-    margin: 0;
-}
-
 .layout-mobile #myPreferencesMenuPage {
     padding-top: 3.75em;
 }

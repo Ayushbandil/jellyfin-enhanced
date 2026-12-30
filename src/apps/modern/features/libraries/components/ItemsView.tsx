@@ -1,3 +1,4 @@
+import { CollectionType } from '@jellyfin/sdk/lib/generated-client/models/collection-type';
 import { ImageType } from '@jellyfin/sdk/lib/generated-client/models/image-type';
 import { ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models/item-sort-by';
 import Box from '@mui/material/Box';
@@ -226,6 +227,7 @@ const ItemsView: FC = () => {
                     reloadItems={itemsResult?.refetch}
                     queryKey={allItemsQueryKey}
                     galleryQuery={galleryQuery}
+                    isMixedLibrary={collectionType === CollectionType.Unknown}
                 >
                     {getItems()}
                 </ItemsContainer>

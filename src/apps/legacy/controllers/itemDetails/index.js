@@ -1751,7 +1751,7 @@ function renderCollectionItemType(page, parentItem, type, items) {
     html += '<span>' + type.name + '</span>';
     html += '</h2>';
     html += '</div>';
-    html += '<div is="emby-itemscontainer" class="itemsContainer collectionItemsContainer vertical-wrap padded-left padded-right">';
+    html += '<div is="emby-itemscontainer" class="itemsContainer collectionItemsContainer vertical-wrap padded-left padded-right" data-gallerylist>';
     const shape = type.type == 'MusicAlbum' ? getSquareShape(false) : getPortraitShape(false);
     html += cardBuilder.getCardsHtml({
         items: items,

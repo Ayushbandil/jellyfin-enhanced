@@ -1,7 +1,7 @@
 import type { AxiosRequestConfig } from 'axios';
 import type { LibraryApiGetItemsRequest } from '@jellyfin/sdk/lib/generated-client/api/library-api';
 import type { PlaylistApiMoveItemRequest } from '@jellyfin/sdk/lib/generated-client/api/playlist-api';
-import type { BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models/base-item-kind';
+import { BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models/base-item-kind';
 import { ImageType } from '@jellyfin/sdk/lib/generated-client/models/image-type';
 import { ItemFields } from '@jellyfin/sdk/lib/generated-client/models/item-fields';
 import { ItemFilter } from '@jellyfin/sdk/lib/generated-client/models/item-filter';
@@ -342,11 +342,14 @@ const fetchGetItemsViewByType = async (
                         ...getLimitQuery(),
                         ...getAlphaPickerQuery(libraryViewSettings),
                         isFavorite: viewType === LibraryTab.Favorites ? true : undefined,
-                        sortBy: viewType === LibraryTab.Photos || viewType === LibraryTab.Videos ?
+                        sortBy: viewType === LibraryTab.Photos || viewType === LibraryTab.PhotoAlbums || viewType === LibraryTab.Videos ?
                             withUnsyncedFirst(libraryViewSettings.SortBy) :
                             libraryViewSettings.SortBy,
                         sortOrder: [libraryViewSettings.SortOrder],
-                        includeItemTypes: itemType,
+                        // Uploads are files, so the list of folders shows them instead
+                        includeItemTypes: viewType === LibraryTab.PhotoAlbums && isOnlyUnsynced(libraryViewSettings) ?
+                            [ ...itemType, BaseItemKind.Photo, BaseItemKind.Video ] :
+                            itemType,
                         startIndex: libraryViewSettings.StartIndex
                     },
                     {

@@ -222,6 +222,8 @@ export default function (options) {
     let direction = 1;
     /** Whether the current video had already failed at the last update. */
     let wasFailed = false;
+    /** The item of the last slide that was shown. */
+    let shownItem = null;
     /** Elements that are being hidden. */
     const hidingElements = new WeakSet();
 
@@ -539,6 +541,11 @@ export default function (options) {
 
         const item = getCurrentItem();
         updateTopBar();
+        // Photos and videos show the same buttons for the same time, except while the slideshow goes on by itself
+        const isNew = item !== shownItem;
+        const isUndisturbed = isRunning && !!shownItem;
+        shownItem = item;
+        if (isNew && !isUndisturbed) setTimeout(() => dialog && swiperInstance && showOsd());
         if (!galleryVideo) return;
 
         if (!isVideo(item)) {
@@ -555,7 +562,6 @@ export default function (options) {
         if (galleryVideo.item === item) return;
         const slide = getSlideElement(swiperInstance.activeIndex);
         if (slide) galleryVideo.open(item, slide);
-        showOsd();
     }
 
     function getSlideElement(index) {

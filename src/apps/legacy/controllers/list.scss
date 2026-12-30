@@ -1,0 +1,137 @@
+/* stylelint-disable no-descending-specificity -- the groups never contain each other */
+// The pages of folders and other lists look like the pages of libraries (LibraryToolbar)
+
+.listToolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5em;
+    min-height: 3em;
+    padding: 0.25em 0;
+    color: var(--jf-palette-text-primary, #fff);
+}
+
+.listToolbarTitle {
+    display: flex;
+    align-items: center;
+    flex-grow: 1;
+    gap: 0.6em;
+    min-width: 0;
+}
+
+.listTitle {
+    margin: 0;
+    overflow: hidden;
+    font-size: 1.25rem;
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:empty {
+        display: none;
+    }
+}
+
+.listToolbarTitle .listPaging {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.listCount {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 16px;
+    background-color: var(--jf-palette-action-selected, rgba(255, 255, 255, 0.16));
+    font-size: 0.8125rem;
+}
+
+.listToolbarGroup {
+    display: inline-flex;
+    flex-shrink: 0;
+}
+
+.listToolbarButton.emby-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    height: 2.33rem;
+    margin: 0;
+    padding: 6px 16px;
+    border-radius: 0;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.75;
+
+    &.hide {
+        display: none;
+    }
+
+    > .material-icons {
+        font-size: 1.5rem;
+    }
+}
+
+.listToolbarGroup-main {
+    border-radius: 4px;
+    box-shadow: 0 3px 1px -2px rgba(0, 0, 0, 0.2), 0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px 0 rgba(0, 0, 0, 0.12);
+    overflow: hidden;
+
+    .listToolbarButton {
+        background-color: var(--jf-palette-primary-main, #00a4dc);
+        color: var(--jf-palette-primary-contrastText, #fff);
+
+        &:hover {
+            background-color: var(--jf-palette-primary-dark, #00729a);
+        }
+
+        // Only between the buttons that are visible
+        &:not(.hide) ~ .listToolbarButton:not(.hide) {
+            border-inline-start: 1px solid var(--jf-palette-primary-dark, #00729a);
+        }
+    }
+}
+
+.listToolbarGroup-view .listToolbarButton {
+    position: relative;
+    padding: 6px 8px;
+    background: none;
+    color: inherit;
+
+    &:not(.hide) ~ .listToolbarButton:not(.hide) {
+        border-inline-start: 1px solid rgba(128, 128, 128, 0.4);
+    }
+}
+
+.listToolbarButtonText {
+    margin-inline-start: 6px;
+}
+
+@media all and (max-width: 599.95px) {
+    .listToolbarTitle {
+        flex-basis: 100%;
+        justify-content: space-between;
+    }
+
+    .listToolbarGroup-main {
+        margin-inline-end: auto;
+    }
+
+    .listToolbarButton.emby-button {
+        height: 2.05rem;
+        padding: 4px 10px;
+        font-size: 0.8125rem;
+    }
+
+    .listToolbarButtonText {
+        display: none;
+    }
+
+    .listToolbarGroup-view .listToolbarButton {
+        padding: 4px 5px;
+    }
+}

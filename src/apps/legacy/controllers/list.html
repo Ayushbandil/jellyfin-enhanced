@@ -2,64 +2,43 @@
     <div class="alphaPicker alphaPicker-vertical alphaPicker-fixed focuscontainer-y hide">
     </div>
     <div class="padded-left padded-right padded-bottom-page">
-        <div class="flex align-items-center focuscontainer-x itemsViewSettingsContainer padded-top padded-bottom flex-wrap-wrap">
-            <div class="paging"></div>
-            <button is="emby-button" class="btnPlay button-flat hide listTextButton-autohide">
-                <span>${HeaderPlayAll}</span>
-            </button>
-            <button is="paper-icon-button-light" class="btnPlay listIconButton-autohide" title="${HeaderPlayAll}">
-                <span class="material-icons play_arrow" aria-hidden="true"></span>
-            </button>
-            <button is="emby-button" class="btnQueue button-flat hide listTextButton-autohide">
-                <span>${AddToPlayQueue}</span>
-            </button>
-            <button is="paper-icon-button-light" class="btnQueue hide listIconButton-autohide" title="${AddToPlayQueue}">
-                <span class="material-icons playlist_add" aria-hidden="true"></span>
-            </button>
-            <button is="emby-button" class="btnShuffle button-flat hide listTextButton-autohide">
-                <span>${Shuffle}</span>
-            </button>
-            <button is="paper-icon-button-light" class="btnShuffle hide listIconButton-autohide" title="${Shuffle}">
-                <span class="material-icons shuffle" aria-hidden="true"></span>
-            </button>
-            <button is="emby-button" class="btnDownloadAll button-flat hide listTextButton-autohide">
-                <span>${DownloadAll}</span>
-            </button>
-            <button is="paper-icon-button-light" class="btnDownloadAll hide listIconButton-autohide" title="${DownloadAll}">
-                <span class="material-icons file_download" aria-hidden="true"></span>
-            </button>
-            <button is="emby-button" class="btnUpload button-flat hide listTextButton-autohide">
-                <span>${Upload}</span>
-            </button>
-            <button is="paper-icon-button-light" class="btnUpload hide listIconButton-autohide" title="${Upload}">
-                <span class="material-icons cloud_upload" aria-hidden="true"></span>
-            </button>
-            <button is="emby-button" class="btnNewItem hide button-flat listTextButton-autohide">
-                <span>${New}</span>
-            </button>
-            <button is="paper-icon-button-light" class="btnNewItem hide listIconButton-autohide" title="${New}">
-                <span class="material-icons add" aria-hidden="true"></span>
-            </button>
-
-            <button is="emby-button" class="btnSort hide button-flat listTextButton-autohide">
-                <span class="btnSortText"></span>
-                <span class="material-icons btnSortIcon arrow_upward" aria-hidden="true"></span>
-            </button>
-            <button is="paper-icon-button-light" class="btnSort hide listIconButton-autohide" title="${Sort}">
-                <span class="material-icons sort_by_alpha" aria-hidden="true"></span>
-            </button>
-            <button is="emby-button" class="btnFilter button-flat listTextButton-autohide">
-                <span>${Filter}</span>
-            </button>
-            <button is="paper-icon-button-light" class="btnFilter listIconButton-autohide" data-ripple="false" style="overflow:visible;" title="${Filter}">
-                <span class="material-icons filter_alt" aria-hidden="true"></span>
-            </button>
-            <button is="emby-button" class="btnViewSettings button-flat listTextButton-autohide" title="${ViewSettings}">
-                <span class="material-icons view_comfy" aria-hidden="true"></span>
-            </button>
-            <button is="paper-icon-button-light" class="btnViewSettings listIconButton-autohide" title="${ViewSettings}">
-                <span class="material-icons view_comfy" aria-hidden="true"></span>
-            </button>
+        <div class="listToolbar itemsViewSettingsContainer focuscontainer-x">
+            <div class="listToolbarTitle">
+                <h2 class="listTitle"></h2>
+                <div class="paging"></div>
+            </div>
+            <div class="listToolbarGroup listToolbarGroup-main">
+                <button type="button" is="emby-button" class="btnPlay listToolbarButton" title="${HeaderPlayAll}">
+                    <span class="material-icons play_arrow" aria-hidden="true"></span>
+                    <span class="listToolbarButtonText">${HeaderPlayAll}</span>
+                </button>
+                <button type="button" is="emby-button" class="btnShuffle listToolbarButton hide" title="${Shuffle}">
+                    <span class="material-icons shuffle" aria-hidden="true"></span>
+                </button>
+                <button type="button" is="emby-button" class="btnQueue listToolbarButton hide" title="${AddToPlayQueue}">
+                    <span class="material-icons playlist_add" aria-hidden="true"></span>
+                </button>
+                <button type="button" is="emby-button" class="btnDownloadAll listToolbarButton hide" title="${DownloadAll}">
+                    <span class="material-icons file_download" aria-hidden="true"></span>
+                </button>
+                <button type="button" is="emby-button" class="btnUpload listToolbarButton hide" title="${Upload}">
+                    <span class="material-icons cloud_upload" aria-hidden="true"></span>
+                </button>
+                <button type="button" is="emby-button" class="btnNewItem listToolbarButton hide" title="${New}">
+                    <span class="material-icons add" aria-hidden="true"></span>
+                </button>
+            </div>
+            <div class="listToolbarGroup listToolbarGroup-view">
+                <button type="button" is="emby-button" class="btnFilter listToolbarButton" title="${Filter}">
+                    <span class="material-icons filter_alt" aria-hidden="true"></span>
+                </button>
+                <button type="button" is="emby-button" class="btnSort listToolbarButton hide" title="${Sort}">
+                    <span class="material-icons sort_by_alpha" aria-hidden="true"></span>
+                </button>
+                <button type="button" is="emby-button" class="btnViewSettings listToolbarButton" title="${ViewSettings}">
+                    <span class="material-icons view_comfy" aria-hidden="true"></span>
+                </button>
+            </div>
         </div>
         <div is="emby-itemscontainer" class="vertical-wrap itemsContainer">
         </div>

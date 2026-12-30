@@ -259,7 +259,7 @@ export const LibraryRoutes: LibraryRoute[] = [
             },
             {
                 index: 2,
-                label: 'HeaderPhotoAlbums',
+                label: 'HeaderAllFolders',
                 view: LibraryTab.PhotoAlbums
             },
             {

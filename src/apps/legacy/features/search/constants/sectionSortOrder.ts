@@ -11,7 +11,7 @@ export const SEARCH_SECTIONS_SORT_ORDER = [
     'HeaderVideos',
     'Programs',
     'Channels',
-    'HeaderPhotoAlbums',
+    'Folders',
     'Photos',
     'HeaderAudioBooks',
     'Books',

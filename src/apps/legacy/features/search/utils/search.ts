@@ -92,8 +92,9 @@ export function getTitleFromType(type: BaseItemKind) {
             return 'Programs';
         case BaseItemKind.TvChannel:
             return 'Channels';
+        case BaseItemKind.Folder:
         case BaseItemKind.PhotoAlbum:
-            return 'HeaderPhotoAlbums';
+            return 'Folders';
         case BaseItemKind.Photo:
             return 'Photos';
         case BaseItemKind.AudioBook:
@@ -131,6 +132,7 @@ export function getItemTypesFromCollectionType(collectionType: CollectionType | 
                 BaseItemKind.MusicAlbum,
                 BaseItemKind.Audio,
                 BaseItemKind.TvChannel,
+                BaseItemKind.Folder,
                 BaseItemKind.PhotoAlbum,
                 BaseItemKind.Photo,
                 BaseItemKind.AudioBook,

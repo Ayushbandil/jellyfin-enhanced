@@ -28,7 +28,7 @@ import PlayAllButton from './PlayAllButton';
 import QueueButton from './QueueButton';
 import ShuffleButton from './ShuffleButton';
 import SortButton from './SortButton';
-import UploadButton from './UploadButton';
+import UploadButton, { useUploadInfo } from './UploadButton';
 import ViewSettingsButton from './ViewSettingsButton';
 
 import { useLibrary } from '../hooks/useLibrary';
@@ -71,6 +71,8 @@ const LibraryToolbar: FC = () => {
     const hasFilterOptions = Object.values(viewSettings?.Filters ?? {}).some(f => !!f);
     const hasFilters = !!viewSettings?.Alphabet || hasFilterOptions;
     const { user } = useApi();
+    const canUpload = isLibraryPath && !MENU_ONLY_VIEWS.includes(viewType) && isLibraryContentTab(viewType, collectionType);
+    const uploadInfo = useUploadInfo(canUpload ? item : undefined, user);
     const canCreateCollections = user?.Policy?.IsAdministrator || user?.Policy?.EnableCollectionManagement;
 
     // The query key for all items for the current user.
@@ -225,13 +227,13 @@ const LibraryToolbar: FC = () => {
                                 )}
 
                                 {item && !hasFilters && isLibraryContentTab(viewType, collectionType) && canDownloadAll(item, user) && (
-                                    <DownloadAllButton item={item} />
+                                    <DownloadAllButton item={item} viewType={viewType} />
+                                )}
+
+                                {item && uploadInfo && (
+                                    <UploadButton item={item} info={uploadInfo} />
                                 )}
                             </ButtonGroup>
-
-                            {item && isLibraryContentTab(viewType, collectionType) && (
-                                <UploadButton item={item} user={user} />
-                            )}
 
                             {isBtnNewCollectionEnabled && canCreateCollections && (
                                 <NewCollectionButton isTextVisible={isSmallScreen} queryKey={allItemsQueryKey} />

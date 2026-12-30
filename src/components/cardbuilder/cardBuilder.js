@@ -41,6 +41,7 @@ import {
     resolveCardImageContainerCssClasses,
     resolveMixedShapeByAspectRatio
 } from './utils/builder';
+import { getCoverButtons } from './utils/coverButtons';
 import { getBackdropShape, getPortraitShape, getSquareShape } from './utils/shape';
 import { getCardImageUrl } from './utils/url';
 
@@ -827,25 +828,24 @@ function buildCard(index, item, apiClient, options) {
 
     let overlayButtons = '';
     if (layoutManager.mobile) {
-        let overlayPlayButton = options.overlayPlayButton;
-
-        if (overlayPlayButton == null && !options.overlayMoreButton && !options.overlayInfoButton && !options.cardLayout) {
-            overlayPlayButton = item.MediaType === 'Video';
-        }
-
-        const btnCssClass = 'cardOverlayButton cardOverlayButton-br itemAction';
+        const { play, more } = getCoverButtons(item, options);
+        const btnCssClass = 'cardOverlayButton itemAction';
 
         if (options.centerPlayButton) {
-            overlayButtons += `<button is="paper-icon-button-light" class="${btnCssClass} cardOverlayButton-centered" data-action="${ItemAction.Play}" title="${globalize.translate('Play')}"><span class="material-icons cardOverlayButtonIcon play_arrow" aria-hidden="true"></span></button>`;
+            overlayButtons += `<button is="paper-icon-button-light" class="${btnCssClass} cardOverlayButton-br cardOverlayButton-centered" data-action="${ItemAction.Play}" title="${globalize.translate('Play')}"><span class="material-icons cardOverlayButtonIcon play_arrow" aria-hidden="true"></span></button>`;
         }
 
-        if (overlayPlayButton && !item.IsPlaceHolder && (item.LocationType !== 'Virtual' || !item.MediaType || item.Type === 'Program') && item.Type !== 'Person') {
+        if (play || more) overlayButtons += '<div class="cardOverlayButton-br flex">';
+
+        if (play) {
             overlayButtons += `<button is="paper-icon-button-light" class="${btnCssClass}" data-action="${ItemAction.Play}" title="${globalize.translate('Play')}"><span class="material-icons cardOverlayButtonIcon play_arrow" aria-hidden="true"></span></button>`;
         }
 
-        if (options.overlayMoreButton) {
+        if (more) {
             overlayButtons += `<button is="paper-icon-button-light" class="${btnCssClass}" data-action="${ItemAction.Menu}" title="${globalize.translate('ButtonMore')}"><span class="material-icons cardOverlayButtonIcon more_vert" aria-hidden="true"></span></button>`;
         }
+
+        if (play || more) overlayButtons += '</div>';
     }
 
     // cardBox can be it's own separate element if an outer footer is ever needed
