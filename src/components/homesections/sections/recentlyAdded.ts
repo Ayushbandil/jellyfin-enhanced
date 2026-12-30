@@ -47,7 +47,8 @@ function getFetchLatestItemsFn(
             limit,
             fields: [
                 ItemFields.PrimaryImageAspectRatio,
-                ItemFields.Path
+                ItemFields.Path,
+                ItemFields.RecursiveItemCount
             ],
             imageTypeLimit: 1,
             enableImageTypes: [

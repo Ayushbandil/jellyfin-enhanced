@@ -15,6 +15,7 @@ import classNames from 'classnames';
 
 import datetime from 'scripts/datetime';
 import itemHelper from 'components/itemHelper';
+import { getFolderItemCount } from 'utils/folderItemCount';
 import globalize from 'lib/globalize';
 import AutoTimeProgressBar from 'elements/emby-progressbar/AutoTimeProgressBar';
 
@@ -174,6 +175,23 @@ const useIndicator = (item: ItemDto) => {
     };
 
     const getPlayedIndicator = () => {
+        // Folders show their total, so that it doesn't depend on what is in them or what was watched
+        const folderItemCount = getFolderItemCount(item);
+        if (folderItemCount !== undefined) {
+            return (
+                <>
+                    <Box className='countIndicator folderCountIndicator indicator'>
+                        {formatCountIndicator(folderItemCount)}
+                    </Box>
+                    {folderItemCount > 0 && item.UserData?.Played && (
+                        <Box className='playedIndicator indicator'>
+                            <CheckIcon className='indicatorIcon' />
+                        </Box>
+                    )}
+                </>
+            );
+        }
+
         if (enablePlayedIndicator(item)) {
             const userData = item.UserData;
             if (userData?.UnplayedItemCount) {

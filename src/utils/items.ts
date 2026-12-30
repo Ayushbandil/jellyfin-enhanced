@@ -96,6 +96,10 @@ const getItemFieldsEnum = (
         itemFields.push(ItemFields.MediaSourceCount);
     }
 
+    if ([ LibraryTab.Folders, LibraryTab.PhotoAlbums, LibraryTab.Mixed, LibraryTab.Favorites ].includes(viewType)) {
+        itemFields.push(ItemFields.RecursiveItemCount);
+    }
+
     if (libraryViewSettings.ImageType === ImageType.Primary) {
         itemFields.push(ItemFields.PrimaryImageAspectRatio);
     }

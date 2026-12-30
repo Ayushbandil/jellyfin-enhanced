@@ -2,6 +2,7 @@ import * as userSettings from 'scripts/settings/userSettings';
 import datetime from 'scripts/datetime';
 import globalize from 'lib/globalize';
 import itemHelper from '../itemHelper';
+import { getFolderItemCount } from 'utils/folderItemCount';
 
 import { ItemKind } from 'types/base/models/item-kind';
 import { ItemMediaKind } from 'types/base/models/item-media-kind';
@@ -51,7 +52,7 @@ function addTrackCountOrItemCount(
         }
     } else if (
         showItemCountInfo
-        && (itemType === ItemKind.PhotoAlbum || itemType === ItemKind.BoxSet)
+        && (itemType === ItemKind.PhotoAlbum || itemType === ItemKind.Folder || itemType === ItemKind.BoxSet)
     ) {
         const count = itemChildCount;
         if (count) {
@@ -482,7 +483,7 @@ function usePrimaryMediaInfo({
         isFolderRuntimeEnabled,
         showItemCountInfo,
         SongCount,
-        ChildCount,
+        getFolderItemCount(item) ?? ChildCount,
         RunTimeTicks,
         Type,
         addMiscInfo

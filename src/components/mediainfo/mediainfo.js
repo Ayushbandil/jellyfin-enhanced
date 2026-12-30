@@ -3,6 +3,7 @@ import datetime from '../../scripts/datetime';
 import globalize from '../../lib/globalize';
 import { appRouter } from '../router/appRouter';
 import itemHelper from '../itemHelper';
+import { getFolderItemCount } from 'utils/folderItemCount';
 import indicators from '../indicators/indicators';
 import 'material-design-icons-iconfont';
 import './mediainfo.scss';
@@ -121,8 +122,8 @@ export function getMediaInfoHtml(item, options = {}) {
         if (item.RunTimeTicks) {
             miscInfo.push(datetime.getDisplayDuration(item.RunTimeTicks));
         }
-    } else if (item.Type === 'PhotoAlbum' || item.Type === 'BoxSet') {
-        count = item.ChildCount;
+    } else if (item.Type === 'PhotoAlbum' || item.Type === 'Folder' || item.Type === 'BoxSet') {
+        count = getFolderItemCount(item) ?? item.ChildCount;
 
         if (count) {
             miscInfo.push(globalize.translate('ItemCount', count));

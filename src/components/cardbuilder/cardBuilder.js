@@ -20,6 +20,7 @@ import focusManager from '../focusManager';
 import imageLoader from '../images/imageLoader';
 import indicators from '../indicators/indicators';
 import itemHelper from '../itemHelper';
+import { getFolderItemCount } from 'utils/folderItemCount';
 import layoutManager from '../layoutManager';
 import { playbackManager } from '../playback/playbackmanager';
 import { appRouter } from '../router/appRouter';
@@ -905,7 +906,7 @@ function buildCard(index, item, apiClient, options) {
 
         indicatorsHtml += indicators.getTypeIndicator(item);
 
-        if (options.showGroupCount) {
+        if (options.showGroupCount && getFolderItemCount(item) === undefined) {
             indicatorsHtml += indicators.getChildCountIndicatorHtml(item, {
                 minCount: 1
             });
@@ -1145,7 +1146,9 @@ function updateUserData(card, userData) {
             playedIndicator.parentNode.removeChild(playedIndicator);
         }
     }
-    if (userData.UnplayedItemCount) {
+    if (card.querySelector('.folderCountIndicator')) {
+        // The total of a folder doesn't change when something in it is watched
+    } else if (userData.UnplayedItemCount) {
         countIndicator = card.querySelector('.countIndicator');
 
         if (!countIndicator) {

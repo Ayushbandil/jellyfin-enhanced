@@ -2,6 +2,7 @@ import React, { type FC } from 'react';
 import Box from '@mui/material/Box';
 import classNames from 'classnames';
 import useIndicator from 'components/indicators/useIndicator';
+import { getFolderItemCount } from 'utils/folderItemCount';
 import RefreshIndicator from 'elements/emby-itemrefreshindicator/RefreshIndicator';
 import Media from '../../common/Media';
 import CardInnerFooter from './CardInnerFooter';
@@ -50,7 +51,7 @@ const CardImageContainer: FC<CardImageContainerProps> = ({
                         {indicator.getTimerIndicator()}
                         {indicator.getTypeIndicator()}
 
-                        {cardOptions.showGroupCount ?
+                        {cardOptions.showGroupCount && getFolderItemCount(item) === undefined ?
                             indicator.getChildCountIndicator() :
                             indicator.getPlayedIndicator()}
 

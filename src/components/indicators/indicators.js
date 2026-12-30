@@ -4,6 +4,7 @@ import globalize from 'lib/globalize';
 
 import datetime from '../../scripts/datetime';
 import itemHelper from '../itemHelper';
+import { getFolderItemCount } from 'utils/folderItemCount';
 import '../../elements/emby-progressbar/emby-progressbar';
 import './indicators.scss';
 import 'material-design-icons-iconfont';
@@ -74,11 +75,20 @@ export function getProgressBarHtml(item, options) {
     return '';
 }
 
+const playedIndicatorHtml = '<div class="playedIndicator indicator"><span class="material-icons indicatorIcon check" aria-hidden="true"></span></div>';
+
 export function enablePlayedIndicator(item) {
     return itemHelper.canMarkPlayed(item);
 }
 
 export function getPlayedIndicatorHtml(item) {
+    // Folders show their total, so that it doesn't depend on what is in them or what was watched
+    const folderItemCount = getFolderItemCount(item);
+    if (folderItemCount !== undefined) {
+        const countHtml = '<div class="countIndicator folderCountIndicator indicator">' + formatCountIndicator(folderItemCount) + '</div>';
+        return folderItemCount && item.UserData?.Played ? countHtml + playedIndicatorHtml : countHtml;
+    }
+
     if (enablePlayedIndicator(item)) {
         const userData = item.UserData || {};
         if (userData.UnplayedItemCount) {
@@ -86,7 +96,7 @@ export function getPlayedIndicatorHtml(item) {
         }
 
         if (userData.PlayedPercentage && userData.PlayedPercentage >= 100 || (userData.Played)) {
-            return '<div class="playedIndicator indicator"><span class="material-icons indicatorIcon check" aria-hidden="true"></span></div>';
+            return playedIndicatorHtml;
         }
     }
 

@@ -193,7 +193,7 @@ function getFetchDataFn(section) {
             SortOrder: 'Ascending',
             Filters: 'IsFavorite',
             Recursive: true,
-            Fields: 'PrimaryImageAspectRatio',
+            Fields: section.types === 'PhotoAlbum' ? 'PrimaryImageAspectRatio,RecursiveItemCount' : 'PrimaryImageAspectRatio',
             CollapseBoxSetItems: false,
             ExcludeLocationTypes: 'Virtual',
             EnableTotalRecordCount: false
