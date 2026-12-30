@@ -1,14 +1,12 @@
 import React, { type FC, useCallback, useRef } from 'react';
 
 import actionSheet from 'components/actionSheet/actionSheet';
-import { playbackManager } from 'components/playback/playbackmanager';
-import { hideCurtain, showCurtain } from 'components/slideshow/galleryCurtain';
-import { allowPlayback } from 'components/slideshow/galleryVideo';
 import { useApi } from 'hooks/useApi';
 import globalize from 'lib/globalize';
 
 import { getHideText, getReason, getTitles } from './memoryText';
-import { type Memory, useHideMemory, useMemoryCover } from './useMemories';
+import { openMemory } from './openMemory';
+import { type Memory, useHideMemory, usePicture } from './useMemories';
 
 import './memories.scss';
 
@@ -21,19 +19,18 @@ interface MemoryCardProps {
 /** The picture and title of a memory. A tap opens its photos and videos in the gallery. */
 const MemoryCard: FC<MemoryCardProps> = ({ memory, today }) => {
     const { user } = useApi();
-    const cover = useMemoryCover(memory.CoverId, memory.CoverTag);
+    const { url: cover } = usePicture(`/Memories/Cover/${memory.CoverId}?tag=${memory.CoverTag ?? ''}`);
     const cardRef = useRef<HTMLDivElement>(null);
     const { mutate: hide } = useHideMemory();
     const { title, date } = getTitles(memory);
 
     const onOpen = useCallback(() => {
-        // This has to happen during the tap, see galleryVideo
-        allowPlayback();
-        showCurtain(cardRef.current!);
-        playbackManager.playInGallery({ Id: memory.ItemIds[0], ServerId: user?.ServerId }, {
-            ItemIds: memory.ItemIds,
-            OnHideItem: ({ Id }: { Id: string }) => hide({ hidden: { Type: 'Item', Key: Id }, isHidden: true })
-        }).catch(hideCurtain);
+        openMemory({
+            itemIds: memory.ItemIds,
+            serverId: user?.ServerId,
+            card: cardRef.current!,
+            onHideItem: ({ Id }) => hide({ hidden: { Type: 'Item', Key: Id }, isHidden: true })
+        });
     }, [ hide, memory.ItemIds, user?.ServerId ]);
 
     const onMenu = useCallback((event: React.MouseEvent) => {

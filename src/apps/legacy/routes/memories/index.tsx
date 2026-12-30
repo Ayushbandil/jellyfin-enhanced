@@ -5,6 +5,7 @@ import IconButton from '@mui/material/IconButton';
 import React, { type FC, useCallback, useState } from 'react';
 
 import Loading from 'components/loading/LoadingComponent';
+import GameBanner from 'components/memories/GameBanner';
 import MemoryCard from 'components/memories/MemoryCard';
 import { formatDay, getDayText, parseDay } from 'components/memories/memoryText';
 import { type HiddenMemory, useHiddenMemories, useHideMemory, useMemories } from 'components/memories/useMemories';
@@ -76,6 +77,8 @@ const MemoriesPage: FC = () => {
                         ))}
                     </div>
                 )}
+
+                <GameBanner />
 
                 {!!hidden?.length && (
                     <div className='memoriesHidden'>

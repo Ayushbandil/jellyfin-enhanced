@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import toast from 'components/toast/toast';
 import { useApi } from 'hooks/useApi';
@@ -38,7 +38,7 @@ const HIDDEN_KEY = 'HiddenMemories';
 const MEMORIES_KEY = 'Memories';
 
 /** Sends requests as the current user. The SDK does not know these paths. */
-const useRequest = () => {
+export const useRequest = () => {
     const { api, user } = useApi();
     return {
         userId: user?.Id,
@@ -96,22 +96,35 @@ export const useHideMemory = () => {
     });
 };
 
-/** Loads a cover. It needs the sign-in of the user, which an image address does not send. */
-export const useMemoryCover = (itemId: string, tag?: string | null) => {
-    const { userId, isEnabled, request } = useRequest();
-    const { data } = useQuery({
-        queryKey: [ 'User', userId, 'MemoryCover', itemId, tag ],
-        queryFn: ({ signal }) => request<Blob>('get', `/Memories/Cover/${itemId}`, { params: { tag }, responseType: 'blob', signal }),
-        staleTime: Infinity,
-        enabled: isEnabled
-    });
+/**
+ * Loads a picture, which needs the sign-in of the user that an image address does not send.
+ * Not a query, because results of queries are saved on the device.
+ */
+export const usePicture = (path: string) => {
+    const { isEnabled, request } = useRequest();
+    const requestRef = useRef(request);
+    requestRef.current = request;
+    const [ picture, setPicture ] = useState<{ url?: string, isError?: boolean }>({});
 
-    const [ url, setUrl ] = useState<string>();
     useEffect(() => {
-        if (!data) return;
-        const objectUrl = URL.createObjectURL(data);
-        setUrl(objectUrl);
-        return () => URL.revokeObjectURL(objectUrl);
-    }, [ data ]);
-    return url;
+        if (!isEnabled) return;
+        let isGone = false;
+        let url: string | undefined;
+        requestRef.current<Blob>('get', path, { responseType: 'blob' })
+            .then(data => {
+                if (isGone) return;
+                url = URL.createObjectURL(data);
+                setPicture({ url });
+            })
+            .catch(() => {
+                if (!isGone) setPicture({ isError: true });
+            });
+
+        return () => {
+            isGone = true;
+            if (url) URL.revokeObjectURL(url);
+        };
+    }, [ isEnabled, path ]);
+
+    return picture;
 };
