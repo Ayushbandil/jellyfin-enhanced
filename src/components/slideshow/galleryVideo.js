@@ -14,8 +14,11 @@ const TICKS_PER_SECOND = 10000000;
 /** How often the position is sent to the server. */
 const PROGRESS_INTERVAL = 10 * 1000;
 
-/** The next video is prepared once this many seconds of the current one are loaded. */
-const COMFORTABLE_BUFFER = 12;
+/**
+ * The next video is prepared once this many seconds of the current one are loaded. That is a little more than what is
+ * prepared of a video, so its own conversion is running again before the next one starts.
+ */
+const COMFORTABLE_BUFFER = 8;
 /** With mobile data, the next video is prepared this many seconds before the end. */
 const MOBILE_DATA_MARGIN = 10;
 
