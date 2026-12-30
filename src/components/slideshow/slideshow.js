@@ -155,12 +155,13 @@ const QUALITY_NAMES = {
     [Quality.Original]: { name: 'GalleryOriginal', details: 'GalleryOriginalHelp' }
 };
 
-function getQualityLabel() {
+/** Names the chosen quality, and what Auto takes. */
+function getQualityLabel(activeQuality) {
     const quality = getQuality();
     const { name, shortName } = QUALITY_NAMES[quality];
     const label = shortName || globalize.translate(name);
     // Show that Auto had to give in
-    return quality === Quality.Auto && getActiveQuality() === Quality.P720F30 ? `${label} · 720p` : label;
+    return quality === Quality.Auto && activeQuality === Quality.P720F30 ? `${label} · 720p` : label;
 }
 
 function isVideo(item) {
@@ -457,7 +458,7 @@ export default function (options) {
         }).then(id => {
             if (!id || !galleryVideo) return;
 
-            const before = getActiveQuality();
+            const before = galleryVideo.quality;
             setQuality(id);
             if (getActiveQuality() !== before) galleryVideo.retry();
             updateVideoControls();
@@ -483,8 +484,9 @@ export default function (options) {
         dialog.querySelector('.galleryVideoDuration').textContent = durationText;
         slider.setAttribute('aria-valuetext', `${timeText} / ${durationText}`);
 
-        dialog.querySelector('.galleryQualityName').textContent = getQualityLabel();
-        dialog.querySelector('.btnGalleryQuality').setAttribute('aria-label', globalize.translate('GalleryQuality', getQualityLabel()));
+        const qualityLabel = getQualityLabel(galleryVideo.quality || getActiveQuality());
+        dialog.querySelector('.galleryQualityName').textContent = qualityLabel;
+        dialog.querySelector('.btnGalleryQuality').setAttribute('aria-label', globalize.translate('GalleryQuality', qualityLabel));
         dialog.querySelector('.btnGalleryAutoNext').setAttribute('aria-checked', isAutoNextEnabled());
 
         const btnPlay = dialog.querySelector('.btnGalleryPlay');

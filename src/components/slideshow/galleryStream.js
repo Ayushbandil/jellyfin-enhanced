@@ -9,6 +9,7 @@ import profileBuilder from 'scripts/browserDeviceProfile';
 
 import { enableHlsJsPlayer } from '../htmlMediaHelper';
 
+import { addSpeedSample } from './galleryConnection';
 import { getQualityProfile, limitFrameRate } from './galleryQuality';
 
 const TICKS_PER_SECOND = 10000000;
@@ -109,6 +110,7 @@ async function loadBeginning(url, preparation) {
             const start = performance.now();
             const data = await response[type]();
             file.sendTime = performance.now() - start;
+            if (type === 'arrayBuffer') addSpeedSample(data.byteLength, file.sendTime);
             return data;
         });
         // Whoever uses the file handles the error, and the other files can still be used
@@ -193,6 +195,19 @@ export function prepare(items, quality) {
         if (preparation.quality !== quality || !items.some(({ Id }) => Id === preparation.item.Id)) forget(preparation);
     }
     prepareWanted();
+}
+
+/**
+ * Gets videos ready once the quality is known, unless something else is wanted by then.
+ * @param {object[]} items The videos, the most important first.
+ * @param {Promise} known Resolves when the quality is known.
+ * @param {Function} getQuality Gets the quality.
+ */
+export async function prepareOnce(items, known, getQuality) {
+    const waiting = { items: [], quality: null };
+    wanted = waiting;
+    await known;
+    if (wanted === waiting) prepare(items, getQuality());
 }
 
 /** Leaves the server to the video that plays. What is ready stays. */

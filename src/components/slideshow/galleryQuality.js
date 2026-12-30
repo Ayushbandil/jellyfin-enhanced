@@ -4,7 +4,7 @@
  */
 
 export const Quality = {
-    /** Starts with 1080p at 60 fps, and takes 720p if the video keeps stopping. */
+    /** Takes 1080p at 60 fps, or 720p if the connection is slow or the video keeps stopping. */
     Auto: 'auto',
     P1080F60: '1080p60',
     P1080F30: '1080p30',

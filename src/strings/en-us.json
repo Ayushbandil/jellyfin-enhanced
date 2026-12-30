@@ -392,7 +392,7 @@
     "GalleryQuality1080p60Help": "Up to 10 Mbps, for fast motion",
     "GalleryQuality720p30": "720p, 30 fps",
     "GalleryQuality720p30Help": "Up to 4 Mbps, for mobile data",
-    "GalleryQualityAutoHelp": "Drops to 720p if the video stalls",
+    "GalleryQualityAutoHelp": "720p if the connection is slow",
     "GalleryStartSlideshow": "Start slideshow",
     "GalleryVideoFailed": "This video didn't play. Tap to try again.",
     "GalleryVideoLoading": "Getting the video ready…",

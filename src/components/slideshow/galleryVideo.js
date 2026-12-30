@@ -6,8 +6,9 @@ import { ServerConnections } from 'lib/jellyfin-apiclient';
 import appSettings from 'scripts/settings/appSettings';
 
 import { getSecondsAhead, StartBuffer } from './galleryBuffer';
+import { addSpeedSample, isConnectionSlow, measureConnection, recheckSlowConnection, resetConnection } from './galleryConnection';
 import { Quality, StallMonitor } from './galleryQuality';
-import { cancelPreparation, createLoader, getSavedPosition, leaveBeginning, pausePreparation, prepare, returnSource, stopEncoding, takeSource } from './galleryStream';
+import { cancelPreparation, createLoader, getSavedPosition, leaveBeginning, pausePreparation, prepare, prepareOnce, returnSource, stopEncoding, takeSource } from './galleryStream';
 
 const TICKS_PER_SECOND = 10000000;
 
@@ -46,6 +47,7 @@ export function setQuality(quality) {
     appSettings.set(QUALITY_KEY, quality);
     // Choosing Auto again gives the higher quality another chance
     autoLowUntil = 0;
+    resetConnection();
 }
 
 let autoLowUntil = 0;
@@ -54,7 +56,12 @@ let autoLowUntil = 0;
 export function getActiveQuality() {
     const quality = getQuality();
     if (quality !== Quality.Auto) return quality;
-    return Date.now() < autoLowUntil ? Quality.P720F30 : Quality.P1080F60;
+    return Date.now() < autoLowUntil || isConnectionSlow() ? Quality.P720F30 : Quality.P1080F60;
+}
+
+/** Finds out what Auto has to use. */
+async function waitForQuality() {
+    if (getQuality() === Quality.Auto) await measureConnection();
 }
 
 export function isAutoNextEnabled() {
@@ -89,6 +96,7 @@ function getElement() {
 export function allowPlayback() {
     const element = getElement();
     if (!element.src) element.load();
+    waitForQuality();
 }
 
 /** Whether the connection may cost money for every byte. */
@@ -99,7 +107,7 @@ function isDataLimited() {
 
 /** Starts loading a video before the gallery is open. */
 export function prepareVideo(item) {
-    prepare([ item ], getActiveQuality());
+    prepareOnce([ item ], waitForQuality(), getActiveQuality);
 }
 
 /** Checks if the item can be opened by a player outside of Jellyfin, which only the Android app offers. */
@@ -206,6 +214,7 @@ export default class GalleryVideo {
         this.item = item;
         this.loading = true;
         this.failed = false;
+        this.quality = null;
         this.suspended = false;
         this.startTime = startTime ?? getSavedPosition(item);
         this.started = false;
@@ -217,12 +226,14 @@ export default class GalleryVideo {
         if (still) container.appendChild(still);
         container.appendChild(this.element);
         this.shownStill = still;
-        // Taken first, because the change below may already ask for the next video
-        const taking = takeSource(item, getActiveQuality());
         this.onChange();
 
         try {
-            const preparation = await taking;
+            await waitForQuality();
+            if (request !== this.request) return;
+
+            this.quality = getActiveQuality();
+            const preparation = await takeSource(item, this.quality);
             const source = await preparation.source;
             if (request !== this.request) {
                 stopEncoding(source.playSessionId, item);
@@ -313,6 +324,7 @@ export default class GalleryVideo {
             return;
         }
         if (!this.item && isDataLimited()) return;
+        if (!isDataLimited()) recheckSlowConnection();
         prepare(isDataLimited() ? items.slice(0, 1) : items, getActiveQuality());
     }
 
@@ -408,7 +420,7 @@ export default class GalleryVideo {
     /** Continues with less data, if the quality was not chosen. */
     #lowerQuality() {
         this.stalls.reset();
-        if (getQuality() !== Quality.Auto || getActiveQuality() === Quality.P720F30) return;
+        if (getQuality() !== Quality.Auto || this.quality === Quality.P720F30) return;
 
         autoLowUntil = Date.now() + AUTO_LOW_TIME;
         this.retry();
@@ -449,7 +461,9 @@ export default class GalleryVideo {
 
         this.startBuffer.begin();
         hls.on(Hls.Events.FRAG_LOADED, (_event, { frag }) => {
-            const { first, end } = frag.stats.loading;
+            const { loading: { first, end }, total } = frag.stats;
+            // The speed of prepared parts was remembered when they were loaded
+            if (!files.has(frag.url)) addSpeedSample(total, end - first);
             this.startBuffer.onPart(end - first, frag.duration);
         });
         hls.on(Hls.Events.FRAG_BUFFERED, () => this.startBuffer.onProgress());
