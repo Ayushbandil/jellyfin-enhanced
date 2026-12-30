@@ -180,15 +180,16 @@ class Gallery(GalleryTest):
         requests = []
         p.page.on('request', lambda r: requests.append(r.method + ' ' + r.url))
         parts = lambda item: [r for r in requests if re.search(r'/hls1/.*\.(ts|mp4)', r) and item in r.replace('-', '')]
+        seconds = lambda: sum(int(re.search(r'actualSegmentLengthTicks=(\d+)', r, re.I)[1]) for r in parts(self.second)) / 1e7
         self.open_item(p, self.first)
         self.plays(p, self.first)
         for _ in range(60):
-            if len(parts(self.second)) >= 2:
+            if seconds() >= 6:
                 break
             p.page.wait_for_timeout(250)
         p.page.wait_for_timeout(1500)
         ready = parts(self.second)
-        self.assertEqual(len(ready), 2, 'The first two parts of the next video should be ready, and no more')
+        self.assertEqual(round(seconds()), 6, 'The first 6 seconds of the next video should be ready, and no more')
         # Measured in the page, from the swipe to the first moment that plays
         p.page.evaluate("""i => { const start = performance.now(); window.waited = null; const look = () => { const v = document.querySelector('.slideshowDialog .swiper-slide-active video.galleryVideo');
             if (v && v.closest('.swiper-slide').dataset.itemid === i && !v.paused && v.currentTime > 0.05) window.waited = performance.now() - start; else requestAnimationFrame(look); }; look(); }""", self.second)
@@ -196,7 +197,7 @@ class Gallery(GalleryTest):
         self.plays(p, self.second)
         self.assertLess(p.page.evaluate('() => window.waited') / 1000, 2.5, 'The next video took too many seconds to start')
         p.page.wait_for_function('s => document.querySelector(s)?.currentTime > 7', arg=VIDEO, timeout=30000)
-        self.assertEqual(sum(parts(self.second).count(r) for r in ready), 2, 'The prepared parts were loaded again')
+        self.assertEqual(sum(parts(self.second).count(r) for r in ready), len(ready), 'The prepared parts were loaded again')
         self.close(p)
         p.page.wait_for_timeout(1000)
         self.assertTrue(any(r.startswith('DELETE') and 'ActiveEncodings' in r for r in requests), 'The server goes on converting')

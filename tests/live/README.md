@@ -15,6 +15,7 @@ These tests use a running Jellyfin server the way people do, through its web add
 | `gallery` | One tap opens photos and home videos in every kind of view, the order, the next video ready in the background, the waiting picture, the buttons, VLC |
 | `everywhere` | The same buttons, numbers and gallery in libraries, folders, tabs, search, favorites and playlists |
 | `panel` | The libraries in a panel at the side of the page on computers, and in a menu on phones |
+| `smooth` | The gallery gets the videos nearby ready, jumps go on quickly, and converted files don't stay behind |
 | `deleted` | Waiting uploads that are deleted on the disk leave the library by themselves |
 
 Nothing in here depends on a certain library, user or folder. The tests ask the server what it has, and make their own libraries, users and files.

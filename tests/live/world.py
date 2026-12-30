@@ -129,6 +129,12 @@ class World:
         fast = self.ffmpeg.video(os.path.join(self.source, 'fast.mp4'), size='640x360', rate=120, seconds=16)
         for name in ('gal 3 first.mp4', 'gal 4 second.mp4'):
             self.put(fast, os.path.join(self.master, 'Gallery', name))
+        for n in range(1, 6):
+            self.put(fast, os.path.join(self.master, 'Smooth', f'smooth {n}.mp4'))
+        # One minute each. The second one has big pictures, so that converting it takes a while.
+        for name, size in (('smooth 6 long.mp4', '1280x720'), ('smooth 7 big.mp4', '3840x2160')):
+            short = self.ffmpeg.video(os.path.join(self.source, 'short ' + name), size=size, rate=120, seconds=2)
+            self.put(self.ffmpeg.repeat(short, os.path.join(self.source, name), 30), os.path.join(self.master, 'Smooth', name))
         os.makedirs(os.path.join(self.master, 'Counted', 'Empty'))
         self.put(None, os.path.join(self.master, 'Trip', 'notes.txt'))
         for path in ['Zz Test Film (2020)/Zz Test Film (2020).mp4', 'Zz Loose Film (2019).mp4']:

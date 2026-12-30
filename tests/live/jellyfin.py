@@ -101,3 +101,8 @@ class Ffmpeg:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         self._run('-f', 'lavfi', '-i', f'color={colour}:s={size}:r={rate}', '-t', str(seconds), '-pix_fmt', 'yuv420p', path)
         return path
+
+    def repeat(self, source, path, times):
+        """Makes a longer video without converting it."""
+        self._run('-stream_loop', str(times - 1), '-i', source, '-c', 'copy', path)
+        return path
