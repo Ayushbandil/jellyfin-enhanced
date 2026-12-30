@@ -28,5 +28,8 @@ public enum MemoryQuestionKind
     First,
 
     /// <summary>No question yet, the user chooses the next one.</summary>
-    Door
+    Door,
+
+    /// <summary>The month of the only visit to a place, from its title.</summary>
+    Once
 }

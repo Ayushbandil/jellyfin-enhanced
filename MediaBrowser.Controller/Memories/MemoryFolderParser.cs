@@ -162,6 +162,11 @@ public static partial class MemoryFolderParser
             .ToDictionary(g => g.Key, g => (IReadOnlyList<MemoryEvent>)g.Value, StringComparer.Ordinal);
     }
 
+    /// <summary>Finds out whether a title says when it was, like "Best of 2024" or "June Hikes".</summary>
+    /// <param name="title">The title of an event.</param>
+    /// <returns>True if it has a year or the name of a month.</returns>
+    public static bool HasDate(string title) => TitleDateRegex().IsMatch(title);
+
     /// <summary>Gets a place the way its folder name writes it.</summary>
     /// <param name="title">The title of an event.</param>
     /// <param name="key">The key of the place.</param>
@@ -304,6 +309,9 @@ public static partial class MemoryFolderParser
             && year >= 1950 && year <= DateTime.Now.Year + 1
             && month is >= 1 and <= 12;
     }
+
+    [GeneratedRegex(@"(?<!\d)(19|20)\d\d(?!\d)|\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TitleDateRegex();
 
     [GeneratedRegex(@"^(\d{4})-(\d{2})(?:-(\d{2}))?(?!\d)(.*)$")]
     private static partial Regex DatedFolderRegex();

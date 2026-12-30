@@ -110,6 +110,16 @@ public class MemoryFolderParserTests
     }
 
     [Theory]
+    [InlineData("Best of 2024", true)]
+    [InlineData("June Hikes", true)]
+    [InlineData("Hiking Sept", true)]
+    [InlineData("Stonefield", false)]
+    [InlineData("Mayan Ruins", false)]
+    [InlineData("Marchlands 12024", false)]
+    public void HasDate_FindsYearsAndMonths(string title, bool expected)
+        => Assert.Equal(expected, MemoryFolderParser.HasDate(title));
+
+    [Theory]
     [InlineData("IMG_20230409_120102.jpg", "2023-04-09 12:01:02")]
     [InlineData("PXL_20230409_120102345.MP.jpg", "2023-04-09 12:01:02")]
     [InlineData("IMG-20190504-WA0001.jpg", "2019-05-04 00:00:00")]

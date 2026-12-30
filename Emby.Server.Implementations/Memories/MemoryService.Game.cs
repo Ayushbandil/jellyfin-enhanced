@@ -156,7 +156,7 @@ public sealed partial class MemoryService
             return Math.Max(MinPoints, MaxPoints - (stage * PointsPerStage) - (helps * PointsPerHelp));
         }
 
-        return question.Kind is MemoryQuestionKind.Day or MemoryQuestionKind.When
+        return question.Kind is MemoryQuestionKind.Day or MemoryQuestionKind.When or MemoryQuestionKind.Once
             && Math.Abs((ParseDate(question.Options![guess.Option]) - ParseDate(question.Options[question.CorrectOption])).Days) <= CloseDays
                 ? ClosePoints
                 : 0;
@@ -177,6 +177,7 @@ public sealed partial class MemoryService
         private readonly Hidden _hidden;
         private readonly Dictionary<string, List<Entry>> _events;
         private readonly Dictionary<int, List<Entry>> _months;
+        private List<MemoryEvent>? _allEvents;
 
         public Game(MemoryService service, Viewer viewer, MemoryUserData data)
         {
@@ -320,6 +321,7 @@ public sealed partial class MemoryService
                 MemoryQuestionKind.Day => AskDay() ?? AskWhen(),
                 MemoryQuestionKind.Visit => AskVisit() ?? AskDay() ?? AskWhen(),
                 MemoryQuestionKind.Time => AskTime() ?? AskWhen(),
+                MemoryQuestionKind.Once => AskOnce() ?? AskDay() ?? AskWhen(),
                 MemoryQuestionKind.Odd => AskOdd() ?? AskFirst() ?? AskWhen(),
                 MemoryQuestionKind.First => AskFirst() ?? AskWhen(),
                 MemoryQuestionKind.When => AskWhen(),
@@ -328,7 +330,7 @@ public sealed partial class MemoryService
 
             Question? AskDoor()
             {
-                var doors = new[] { AskDay(), AskVisit(), AskTime(), AskWhen() }.OfType<Question>().Select(q => q.Kind.ToString()).Distinct().OrderBy(GetOrder).Take(MinOptions).ToList();
+                var doors = new[] { AskDay(), AskVisit(), AskTime(), AskOnce(), AskWhen() }.OfType<Question>().Select(q => q.Kind.ToString()).Distinct().OrderBy(GetOrder).Take(MinOptions).ToList();
                 return doors.Count < MinOptions ? AskDay() ?? AskWhen() : new(MemoryQuestionKind.Door, []) { Options = doors };
             }
 
@@ -350,8 +352,27 @@ public sealed partial class MemoryService
                 }
 
                 var right = GetMonthIndex(photo.When);
-                var others = GetOthers([-24, -12, -7, -5, -3, -2, 2, 3, 5, 7, 12, 24], n => right + n <= GetMonthIndex(DateTime.Today));
-                return WithOptions(new(MemoryQuestionKind.When, [photo.Id]), others.Append(0).Order().Select(n => GetMonthKey(right + n)), GetMonthKey(right));
+                return WithOptions(new(MemoryQuestionKind.When, [photo.Id]), GetMonthOptions(right), GetMonthKey(right));
+            }
+
+            // The title is in the question, so there may be only one right month
+            Question? AskOnce()
+            {
+                if (_months.Count < MinOptions)
+                {
+                    return null;
+                }
+
+                foreach (var (key, entries) in events)
+                {
+                    var item = entries[0].Folder.Event!;
+                    if (IsOnlyVisit(item) && FindPhoto(entries.Where(e => GetMonthIndex(e.When) == item.MonthIndex)) is { } photo)
+                    {
+                        return WithOptions(new(MemoryQuestionKind.Once, [photo.Id]) { EventKey = key }, GetMonthOptions(item.MonthIndex), GetMonthKey(item.MonthIndex));
+                    }
+                }
+
+                return null;
             }
 
             Question? AskDay()
@@ -516,6 +537,9 @@ public sealed partial class MemoryService
                     .OrderBy(e => GetSeasonDistance(e.Month, item.Month) / 2)
                     .ThenBy(e => GetOrder("similar" + e.Key));
 
+            IEnumerable<string> GetMonthOptions(int right)
+                => GetOthers([-24, -12, -7, -5, -3, -2, 2, 3, 5, 7, 12, 24], n => right + n <= GetMonthIndex(DateTime.Today)).Append(0).Order().Select(n => GetMonthKey(right + n));
+
             List<int> GetOthers(int[] distances, Func<int, bool> isPossible)
                 => [.. distances.Where(isPossible).OrderBy(n => GetOrder("other" + n.ToString(CultureInfo.InvariantCulture))).Take(OptionCount - 1)];
 
@@ -523,6 +547,28 @@ public sealed partial class MemoryService
 
             List<Entry> FindPhotos(IEnumerable<Entry> entries, int count)
                 => [.. entries.OrderBy(e => used.Contains(e.Id)).ThenBy(e => GetOrder(e.Id.ToString("N"))).Take(20).Where(IsPhotoUsable).Take(count)];
+        }
+
+        /// <summary>
+        /// Gets whether the user went there once. Hidden visits, videos and drives that are not connected count too.
+        /// A festival comes back every year, and a title with a date gives the answer away.
+        /// </summary>
+        private bool IsOnlyVisit(MemoryEvent item)
+        {
+            _allEvents ??= GetAllEvents();
+            return item.Visit is null
+                && item.TraditionKey is null
+                && !MemoryFolderParser.HasDate(item.Title!)
+                && _allEvents.TrueForAll(e => e.Key == item.Key || !(IsAlike(e, item) || e.Places.Any(p => item.Places.Any(q => IsWithin(p, q) || IsWithin(q, p)))))
+                && !_viewer.Index.Places.Values.Any(p => p.Any(e => e.Key == item.Key) && p.Any(e => e.Key != item.Key && _allEvents.Contains(e)));
+        }
+
+        private static bool IsWithin(string place, string other) => place.StartsWith(other + ' ', StringComparison.OrdinalIgnoreCase);
+
+        private List<MemoryEvent> GetAllEvents()
+        {
+            var viewer = new Viewer(_service, _viewer.Index, _viewer.User) { IncludeOffline = true };
+            return [.. _viewer.Index.ByEvent.Values.Where(e => e.Any(viewer.CanSee)).Select(e => e[0].Folder.Event!)];
         }
 
         private static Question? WithOptions(Question question, IEnumerable<string> options, string right)
@@ -534,13 +580,14 @@ public sealed partial class MemoryService
         /// <summary>An easy start, then photos to compare, a question of the user's choice, a harder one and the zoom as the finale.</summary>
         private MemoryQuestionKind[] GetKinds(string id)
         {
-            var isEven = GetNumber(_viewer.User.Id, default, id) % 2 == 0;
+            var number = GetNumber(_viewer.User.Id, default, id);
+            MemoryQuestionKind[] harder = [MemoryQuestionKind.Once, MemoryQuestionKind.Visit, MemoryQuestionKind.Day];
             return
             [
                 MemoryQuestionKind.Trip,
-                isEven ? MemoryQuestionKind.Odd : MemoryQuestionKind.First,
+                number % 2 == 0 ? MemoryQuestionKind.Odd : MemoryQuestionKind.First,
                 MemoryQuestionKind.Door,
-                isEven ? MemoryQuestionKind.Visit : MemoryQuestionKind.Day,
+                harder[(number / 2) % harder.Length],
                 MemoryQuestionKind.Zoomed
             ];
         }
