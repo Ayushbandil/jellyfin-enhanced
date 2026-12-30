@@ -49,7 +49,7 @@
             return;
         }
 
-        text.textContent = 'Starting download ' + (index + 1) + ' of ' + ids.length + '.';
+        text.textContent = 'Starting download ' + (index + 1) + ' of ' + ids.length + '.' + (ids.length > 100 ? ' Keep this page open.' : '');
         const link = document.createElement('a');
         link.href = '../../Items/' + ids[index] + '/Download' + query;
         link.download = '';

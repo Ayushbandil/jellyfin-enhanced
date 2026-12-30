@@ -6,8 +6,14 @@ import browser from './browser';
 import multiDownload from './multiDownload';
 import shell from './shell';
 
-/** More files than this are only offered as one ZIP file. */
-const MAX_SEPARATE_FILES = 100;
+/** More files than this are only offered as one ZIP file, because the Android app can't hand over a longer list. */
+const MAX_SEPARATE_FILES = 5000;
+
+/** Longer lists do not fit in a URL. */
+const MAX_IDS_IN_QUERY = 100;
+
+/** Chrome drops downloads when more than about 10 start in a second. */
+const DOWNLOAD_INTERVAL_MS = 500;
 
 /** Movies and episodes can have other files, such as subtitles, that only the ZIP file includes. */
 const GALLERY_TYPES = [ 'Photo', 'Video' ];
@@ -49,7 +55,11 @@ export async function getSeparateFiles(serverId, itemIds, fileCount) {
     try {
         const apiClient = ServerConnections.getApiClient(serverId);
         const userId = apiClient.getCurrentUserId();
-        const selected = (await apiClient.getItems(userId, { Ids: itemIds.join(',') })).Items;
+        const selected = [];
+        for (let i = 0; i < itemIds.length; i += MAX_IDS_IN_QUERY) {
+            const { Items } = await apiClient.getItems(userId, { Ids: itemIds.slice(i, i + MAX_IDS_IN_QUERY).join(',') });
+            selected.push(...Items);
+        }
         if (selected.length !== itemIds.length) return null;
 
         const files = selected.filter(item => !item.IsFolder);
@@ -58,9 +68,11 @@ export async function getSeparateFiles(serverId, itemIds, fileCount) {
                 ParentId: folder.Id,
                 Recursive: true,
                 MediaTypes: 'Photo,Video',
+                EnableImages: false,
+                EnableUserData: false,
                 Limit: MAX_SEPARATE_FILES + 1
             });
-            files.push(...Items);
+            for (const item of Items) files.push(item);
         }
 
         const ids = new Set(files.map(item => item.Id));
@@ -85,5 +97,5 @@ export function saveSeparateFiles(serverId, ids) {
         return;
     }
 
-    multiDownload(ids.map(itemId => libraryApi.getDownloadUrl({ itemId })));
+    multiDownload(ids.map(itemId => libraryApi.getDownloadUrl({ itemId })), DOWNLOAD_INTERVAL_MS);
 }

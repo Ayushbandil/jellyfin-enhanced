@@ -18,8 +18,9 @@ import { getSeparateFiles, isAndroidApp, openDownloadPage, saveSeparateFiles } f
 /** Downloads above this size get a stronger warning. */
 const LARGE_DOWNLOAD_BYTES = 20 * 1024 * 1024 * 1024;
 
-/** Phones save a few photos and videos right away below this size, and ask first above it. */
+/** Phones save a few photos and videos right away, and ask first from this size or above this number. */
 const ASK_FIRST_BYTES = 500 * 1024 * 1024;
+const ASK_FIRST_COUNT = 100;
 
 /** Longer selections do not fit in a URL. */
 const MAX_IDS_IN_URL = 50;
@@ -148,9 +149,12 @@ export async function downloadAsZip({ itemIds, serverId, name }) {
         return false;
     }
 
+    loading.show();
     const files = await getSeparateFiles(serverId, itemIds, info.FileCount);
-    // A selection of photos and videos, without folders
-    const isSmallSelection = files?.length === itemIds.length && files.every(id => itemIds.includes(id)) && info.TotalSize < ASK_FIRST_BYTES;
+    loading.hide();
+    // Photos and videos without folders. A single one never needs a question.
+    const isSmallSelection = files?.length === itemIds.length && files.every(id => itemIds.includes(id))
+        && (files.length === 1 || (files.length <= ASK_FIRST_COUNT && info.TotalSize < ASK_FIRST_BYTES));
     const choice = isSmallSelection ? 'files' : await askHowToSave(info, name, files?.length);
     if (!choice) return false;
     if (isSmallSelection && !isAndroidApp()) {

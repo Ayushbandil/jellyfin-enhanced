@@ -157,8 +157,10 @@ async function downloadSelection(apiClient, firstItem) {
     if (isStarted) hideSelections();
 }
 
-/** Shows the download button of the selection bar if the user can download. */
+/** Shows the download button of the selection bar on phones if the user can download. */
 async function initDownloadButton(button) {
+    if (!browser.mobile) return;
+
     const apiClient = ServerConnections.currentApiClient();
     button.addEventListener('click', async () => {
         button.disabled = true;
