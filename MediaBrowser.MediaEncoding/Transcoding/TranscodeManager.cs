@@ -52,6 +52,11 @@ public sealed class TranscodeManager : ITranscodeManager, IDisposable
         o.PoolInitialFill = 1;
     });
 
+    /// <summary>
+    /// How long the files of a finished job stay after the last sign of its client.
+    /// </summary>
+    private readonly TimeSpan _finishedJobTimeout = TimeSpan.FromMinutes(2);
+
     private readonly Version _maxFFmpegCkeyPauseSupported = new Version(6, 1);
 
     /// <summary>
@@ -144,6 +149,8 @@ public sealed class TranscodeManager : ITranscodeManager, IDisposable
 
     private void PingTimer(TranscodingJob job, bool isProgressCheckIn)
     {
+        job.LastPingDate = DateTime.UtcNow;
+
         if (job.HasExited)
         {
             job.StopKillTimer();
@@ -158,7 +165,6 @@ public sealed class TranscodeManager : ITranscodeManager, IDisposable
         }
 
         job.PingTimeout = timerDuration;
-        job.LastPingDate = DateTime.UtcNow;
 
         // Don't start the timer for playback checkins with progressive streaming
         if (job.Type != TranscodingJobType.Progressive || !isProgressCheckIn)
@@ -658,6 +664,43 @@ public sealed class TranscodeManager : ITranscodeManager, IDisposable
         }
 
         job.Dispose();
+
+        if (job.Type == TranscodingJobType.Hls)
+        {
+            _ = DeleteFilesOnceUnused(job);
+        }
+    }
+
+    /// <summary>
+    /// Deletes the files of a finished job when its client is gone. The kill timer only covers running jobs.
+    /// </summary>
+    private async Task DeleteFilesOnceUnused(TranscodingJob job)
+    {
+        try
+        {
+            job.LastPingDate = DateTime.UtcNow;
+            TimeSpan remaining;
+            while ((remaining = job.LastPingDate + _finishedJobTimeout - DateTime.UtcNow) > TimeSpan.Zero || job.ActiveRequestCount > 0)
+            {
+                await Task.Delay(remaining > TimeSpan.Zero ? remaining : TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+
+                lock (_activeTranscodingJobs)
+                {
+                    // The client stopped it, or another job writes the same files now
+                    if (!_activeTranscodingJobs.Contains(job))
+                    {
+                        return;
+                    }
+                }
+            }
+
+            _logger.LogInformation("Deleting the files of the finished JobId {Id} PlaySessionId {PlaySessionId}, which nobody uses any more", job.Id, job.PlaySessionId);
+            await KillTranscodingJob(job, true, _ => true).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error deleting the files of a finished transcoding job");
+        }
     }
 
     private async Task AcquireResources(StreamState state, CancellationTokenSource cancellationTokenSource)
