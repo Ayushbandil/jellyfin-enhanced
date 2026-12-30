@@ -12,6 +12,7 @@ namespace MediaBrowser.Controller.Memories;
 /// <param name="TraditionKey">The key of a festival or birthday.</param>
 /// <param name="Tradition">The name of a festival or birthday.</param>
 /// <param name="Places">Words that can name the place.</param>
+/// <param name="Visit">Which visit it was, if the name says so.</param>
 public sealed record MemoryEvent(
     string Key,
     string? Title,
@@ -21,7 +22,8 @@ public sealed record MemoryEvent(
     bool IsCollection,
     string? TraditionKey,
     string? Tradition,
-    IReadOnlyList<string> Places)
+    IReadOnlyList<string> Places,
+    int? Visit = null)
 {
     /// <summary>Gets the number of the month since year 0.</summary>
     public int MonthIndex => (Year * 12) + Month - 1;

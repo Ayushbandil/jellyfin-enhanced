@@ -55,6 +55,22 @@ public class MemoryFolderParserTests
     public void Parse_NoDate_ReturnsNull(string path)
         => Assert.Null(MemoryFolderParser.Parse(path));
 
+    [Theory]
+    [InlineData("2024-07 Timber Peak Visit#2", 2, "timber peak")]
+    [InlineData("2024-07 Timber Peak visit 2", 2, "timber peak")]
+    [InlineData("2025-08 Greenland 2nd Visit", 2, "greenland")]
+    [InlineData("2025-08 Greenland 3rd visit Photos", 3, "greenland")]
+    [InlineData("2025-12 Desert Valley AlexRobin 2nd Visit", 2, "desert valley alexrobin")]
+    [InlineData("2025-08 Third Visit Greenland", 3, "greenland")]
+    [InlineData("2024-11 1st Diwali Home", null, null)]
+    [InlineData("2024-07 Visitor Center", null, "visitor center")]
+    public void Parse_Visit_FindsNumberAndPlace(string folder, int? visit, string? place)
+    {
+        var result = MemoryFolderParser.Parse("/photos/" + folder)!;
+
+        Assert.Equal((visit, place), (result.Visit, result.Places.FirstOrDefault()));
+    }
+
     [Fact]
     public void Parse_SplitTrip_HasOneKey()
         => Assert.Single(new[] { "2021-05 Nevada Photos", "2021-05 Nevada Videos Gopro", "2021-05 Nevada Videos Phone", "2021-05 Nevada" }

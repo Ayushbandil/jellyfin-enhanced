@@ -29,8 +29,26 @@ internal sealed class MemoryUserData
 
     internal sealed record Round(string Id, List<Question> Questions);
 
-    /// <summary>Options are keys of events, so that titles are only read while the user can open them.</summary>
-    internal sealed record Question(MemoryQuestionKind Kind, Guid ItemId, string? EventKey, List<string>? Options, Result? Result);
+    internal sealed record Question(MemoryQuestionKind Kind, List<Guid> ItemIds)
+    {
+        /// <summary>Gets the event that the question is about. Its title is only read while the user can open it.</summary>
+        public string? EventKey { get; init; }
 
-    internal sealed record Result(int Points, int? Option, string? Month);
+        public string? Place { get; init; }
+
+        /// <summary>Gets keys of events for titles, otherwise dates, numbers or kinds of questions.</summary>
+        public List<string>? Options { get; init; }
+
+        public int CorrectOption { get; init; }
+
+        public int? Dropped { get; init; }
+
+        public Guid? Peek { get; init; }
+
+        public bool IsAgain { get; init; }
+
+        public Result? Result { get; init; }
+    }
+
+    internal sealed record Result(int Points, int Option);
 }

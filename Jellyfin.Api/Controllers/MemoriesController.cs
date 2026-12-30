@@ -130,8 +130,22 @@ public class MemoriesController : BaseJellyfinApiController
     public ActionResult<MemoryGameDto> GuessMemory([FromRoute, Required] int number, [FromBody, Required] MemoryGuessDto guess, [FromQuery] bool extra = false)
         => _memories.Guess(GetCurrentUser(), extra, number, guess) is { } game ? game : BadRequest();
 
+    /// <summary>Helps with a question, for fewer points.</summary>
+    /// <param name="number">The number of the question, from 0.</param>
+    /// <param name="help">The help.</param>
+    /// <param name="extra">Whether this is the round for practice.</param>
+    /// <response code="200">Round returned.</response>
+    /// <response code="400">There is no such help.</response>
+    /// <returns>The round.</returns>
+    [HttpPost("Game/{number}/Help/{help}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult<MemoryGameDto> HelpGuessMemory([FromRoute, Required] int number, [FromRoute, Required] MemoryHelpKind help, [FromQuery] bool extra = false)
+        => _memories.HelpGuess(GetCurrentUser(), extra, number, help) is { } game ? game : BadRequest();
+
     /// <summary>Gets the photo of a question, without its name or date.</summary>
     /// <param name="number">The number of the question, from 0.</param>
+    /// <param name="photo">The number of the photo in the question, from 0.</param>
     /// <param name="extra">Whether this is the round for practice.</param>
     /// <response code="200">Picture returned.</response>
     /// <response code="404">There is no such picture for this user.</response>
@@ -139,9 +153,9 @@ public class MemoriesController : BaseJellyfinApiController
     [HttpGet("Game/{number}/Photo")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> GetMemoryGamePhoto([FromRoute, Required] int number, [FromQuery] bool extra = false)
+    public async Task<ActionResult> GetMemoryGamePhoto([FromRoute, Required] int number, [FromQuery] int photo = 0, [FromQuery] bool extra = false)
     {
-        if (_memories.GetGamePhotoOptions(GetCurrentUser(), extra, number) is not { } options)
+        if (_memories.GetGamePhotoOptions(GetCurrentUser(), extra, number, photo) is not { } options)
         {
             return NotFound();
         }

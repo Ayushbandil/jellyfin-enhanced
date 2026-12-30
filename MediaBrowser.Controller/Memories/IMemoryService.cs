@@ -69,10 +69,19 @@ public interface IMemoryService
     /// <returns>The round, or null if there is no such question or the guess makes no sense.</returns>
     MemoryGameDto? Guess(User user, bool isExtra, int number, MemoryGuessDto guess);
 
+    /// <summary>Helps with a question, for fewer points.</summary>
+    /// <param name="user">The user.</param>
+    /// <param name="isExtra">Whether this is the round for practice.</param>
+    /// <param name="number">The number of the question, from 0.</param>
+    /// <param name="help">The help.</param>
+    /// <returns>The round, or null if there is no such help.</returns>
+    MemoryGameDto? HelpGuess(User user, bool isExtra, int number, MemoryHelpKind help);
+
     /// <summary>Gets how the photo of a question is made.</summary>
     /// <param name="user">The user.</param>
     /// <param name="isExtra">Whether this is the round for practice.</param>
     /// <param name="number">The number of the question, from 0.</param>
+    /// <param name="photo">The number of the photo in the question, from 0.</param>
     /// <returns>The options, or null if there is no such photo for this user.</returns>
-    ImageProcessingOptions? GetGamePhotoOptions(User user, bool isExtra, int number);
+    ImageProcessingOptions? GetGamePhotoOptions(User user, bool isExtra, int number, int photo);
 }

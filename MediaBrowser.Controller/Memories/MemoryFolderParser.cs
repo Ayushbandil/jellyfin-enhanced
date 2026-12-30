@@ -32,6 +32,8 @@ public static partial class MemoryFolderParser
         ],
         StringComparer.OrdinalIgnoreCase);
 
+    private static readonly string[] _ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+
     private static readonly (string Key, string Name, Regex Pattern)[] _traditions =
     [
         ("diwali", "Diwali", DiwaliRegex()),
@@ -208,7 +210,21 @@ public static partial class MemoryFolderParser
         }
 
         var (traditionKey, tradition) = GetTradition(shown);
-        return new MemoryEvent(key, shown, year, month, day, false, traditionKey, tradition, GetPlaceKeys(shown));
+        return new MemoryEvent(key, shown, year, month, day, false, traditionKey, tradition, GetPlaceKeys(shown), GetVisit(title));
+    }
+
+    /// <summary>Reads "Visit#2", "Visit 2", "2nd Visit" and "Second visit".</summary>
+    private static int? GetVisit(string title)
+    {
+        var match = VisitRegex().Match(title);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var text = match.Groups.Values.Skip(1).First(g => g.Success).Value;
+        var number = int.TryParse(text, out var value) ? value : Array.FindIndex(_ordinals, o => o.Equals(text, StringComparison.OrdinalIgnoreCase)) + 1;
+        return number is > 0 and < 100 ? number : null;
     }
 
     private static (string? Key, string? Name) GetTradition(string title)
@@ -319,7 +335,7 @@ public static partial class MemoryFolderParser
     [GeneratedRegex(@"[+&,/()]|\bvia\b|\band\b", RegexOptions.IgnoreCase)]
     private static partial Regex SegmentRegex();
 
-    [GeneratedRegex(@"\bvisit\s*#?\s*\d+|\b\d+(?:st|nd|rd|th)\s+visit\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\bvisit\s*[#-]?\s*(\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th)[\s-]*visit\b|\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)[\s-]+visit\b", RegexOptions.IgnoreCase)]
     private static partial Regex VisitRegex();
 
     [GeneratedRegex(@"\bphone backup\b|^(?:final )?backup$", RegexOptions.IgnoreCase)]
