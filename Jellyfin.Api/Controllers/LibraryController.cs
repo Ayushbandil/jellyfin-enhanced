@@ -726,6 +726,7 @@ public class LibraryController : BaseJellyfinApiController
     /// Downloads items as a single zip archive. Folders include everything below them.
     /// </summary>
     /// <param name="ids">The item ids, comma delimited.</param>
+    /// <param name="mediaType">Optional. Only includes files of this type.</param>
     /// <response code="200">Zip archive returned.</response>
     /// <response code="400">No user, or no item ids given.</response>
     /// <response code="404">Item not found, or nothing to download.</response>
@@ -736,13 +737,14 @@ public class LibraryController : BaseJellyfinApiController
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesFile("application/zip")]
-    public Task<ActionResult> GetZipDownload([FromQuery, Required] string ids)
-        => DownloadZipAsync(ids);
+    public Task<ActionResult> GetZipDownload([FromQuery, Required] string ids, [FromQuery] MediaType? mediaType)
+        => DownloadZipAsync(ids, mediaType);
 
     /// <summary>
     /// Downloads items as a single zip archive. Same as the GET request, for selections that are too long for a URL.
     /// </summary>
     /// <param name="ids">The item ids, comma delimited.</param>
+    /// <param name="mediaType">Optional. Only includes files of this type.</param>
     /// <response code="200">Zip archive returned.</response>
     /// <response code="400">No user, or no item ids given.</response>
     /// <response code="404">Item not found, or nothing to download.</response>
@@ -753,13 +755,14 @@ public class LibraryController : BaseJellyfinApiController
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesFile("application/zip")]
-    public Task<ActionResult> PostZipDownload([FromForm, Required] string ids)
-        => DownloadZipAsync(ids);
+    public Task<ActionResult> PostZipDownload([FromForm, Required] string ids, [FromForm] MediaType? mediaType)
+        => DownloadZipAsync(ids, mediaType);
 
     /// <summary>
     /// Gets the number of files and the total size of a zip download, without starting it.
     /// </summary>
     /// <param name="ids">The item ids, comma delimited.</param>
+    /// <param name="mediaType">Optional. Only includes files of this type.</param>
     /// <response code="200">Information returned.</response>
     /// <response code="400">No user, or no item ids given.</response>
     /// <response code="404">Item not found.</response>
@@ -769,9 +772,9 @@ public class LibraryController : BaseJellyfinApiController
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<ZipDownloadInfoDto> GetZipDownloadInfo([FromForm, Required] string ids)
+    public ActionResult<ZipDownloadInfoDto> GetZipDownloadInfo([FromForm, Required] string ids, [FromForm] MediaType? mediaType)
     {
-        var error = TryCreateZipDownload(ids, out _, out _, out var zip);
+        var error = TryCreateZipDownload(ids, mediaType, out _, out _, out var zip);
         if (error is not null)
         {
             return error;
@@ -1060,10 +1063,10 @@ public class LibraryController : BaseJellyfinApiController
             : item;
     }
 
-    private ActionResult? TryCreateZipDownload(string ids, out User? user, out List<BaseItem> items, out ZipDownloadHelper zip)
+    private ActionResult? TryCreateZipDownload(string ids, MediaType? mediaType, out User? user, out List<BaseItem> items, out ZipDownloadHelper zip)
     {
         items = [];
-        zip = new ZipDownloadHelper(_logger);
+        zip = new ZipDownloadHelper(_logger, mediaType);
         user = _userManager.GetUserById(User.GetUserId());
         if (user is null)
         {
@@ -1105,9 +1108,9 @@ public class LibraryController : BaseJellyfinApiController
         return null;
     }
 
-    private async Task<ActionResult> DownloadZipAsync(string ids)
+    private async Task<ActionResult> DownloadZipAsync(string ids, MediaType? mediaType)
     {
-        var error = TryCreateZipDownload(ids, out var user, out var items, out var zip);
+        var error = TryCreateZipDownload(ids, mediaType, out var user, out var items, out var zip);
         if (error is not null || user is null)
         {
             return error ?? BadRequest();

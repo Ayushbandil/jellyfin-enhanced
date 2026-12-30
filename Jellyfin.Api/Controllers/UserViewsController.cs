@@ -60,6 +60,7 @@ public class UserViewsController : BaseJellyfinApiController
     /// <param name="includeExternalContent">Whether or not to include external views such as channels or live tv.</param>
     /// <param name="presetViews">Preset views.</param>
     /// <param name="includeHidden">Whether or not to include hidden content.</param>
+    /// <param name="includeItemCounts">Whether or not to count the items of each library.</param>
     /// <response code="200">User views returned.</response>
     /// <returns>An <see cref="OkResult"/> containing the user views.</returns>
     [HttpGet("UserViews")]
@@ -68,7 +69,8 @@ public class UserViewsController : BaseJellyfinApiController
         [FromQuery] Guid? userId,
         [FromQuery] bool? includeExternalContent,
         [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] CollectionType?[] presetViews,
-        [FromQuery] bool includeHidden = false)
+        [FromQuery] bool includeHidden = false,
+        [FromQuery] bool includeItemCounts = false)
     {
         userId = RequestHelpers.GetUserId(User, userId);
         var user = _userManager.GetUserById(userId.Value) ?? throw new ResourceNotFoundException();
@@ -89,6 +91,10 @@ public class UserViewsController : BaseJellyfinApiController
 
         var dtoOptions = new DtoOptions();
         dtoOptions.Fields = [.. dtoOptions.Fields, ItemFields.PrimaryImageAspectRatio, ItemFields.DisplayPreferencesId];
+        if (includeItemCounts)
+        {
+            dtoOptions.Fields = [.. dtoOptions.Fields, ItemFields.RecursiveItemCount];
+        }
 
         var dtos = _dtoService.GetBaseItemDtos(folders, dtoOptions, user, skipVisibilityCheck: true);
 
@@ -102,6 +108,7 @@ public class UserViewsController : BaseJellyfinApiController
     /// <param name="includeExternalContent">Whether or not to include external views such as channels or live tv.</param>
     /// <param name="presetViews">Preset views.</param>
     /// <param name="includeHidden">Whether or not to include hidden content.</param>
+    /// <param name="includeItemCounts">Whether or not to count the items of each library.</param>
     /// <response code="200">User views returned.</response>
     /// <returns>An <see cref="OkResult"/> containing the user views.</returns>
     [HttpGet("Users/{userId}/Views")]
@@ -112,8 +119,9 @@ public class UserViewsController : BaseJellyfinApiController
         [FromRoute, Required] Guid userId,
         [FromQuery] bool? includeExternalContent,
         [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] CollectionType?[] presetViews,
-        [FromQuery] bool includeHidden = false)
-        => GetUserViews(userId, includeExternalContent, presetViews, includeHidden);
+        [FromQuery] bool includeHidden = false,
+        [FromQuery] bool includeItemCounts = false)
+        => GetUserViews(userId, includeExternalContent, presetViews, includeHidden, includeItemCounts);
 
     /// <summary>
     /// Get user view grouping options.

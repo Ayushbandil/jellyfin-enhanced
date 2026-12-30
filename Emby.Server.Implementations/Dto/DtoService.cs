@@ -685,12 +685,24 @@ namespace Emby.Server.Implementations.Dto
                     }
                 }
 
+                if (folder is CollectionFolder && options.ContainsField(ItemFields.RecursiveItemCount))
+                {
+                    dto.RecursiveItemCount = _libraryManager.GetCount(new InternalItemsQuery(user)
+                    {
+                        Parent = folder,
+                        Recursive = true,
+                        IsFolder = false,
+                        IsVirtualItem = false,
+                        DtoOptions = new DtoOptions(false) { EnableImages = false }
+                    });
+                }
+
                 if (!dto.ChildCount.HasValue && item.SourceType == SourceType.Library)
                 {
                     // For these types we can try to optimize and assume these values will be equal
                     if (item is MusicAlbum || item is Season || item is Playlist)
                     {
-                        if (dto.RecursiveItemCount > 0)
+                        if (options.ContainsField(ItemFields.RecursiveItemCount) && dto.RecursiveItemCount > 0)
                         {
                             dto.ChildCount = dto.RecursiveItemCount;
                         }

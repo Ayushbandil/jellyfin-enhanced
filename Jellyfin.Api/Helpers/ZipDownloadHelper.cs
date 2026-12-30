@@ -42,6 +42,7 @@ public class ZipDownloadHelper
     private static readonly HashSet<string> _systemFiles = new(StringComparer.OrdinalIgnoreCase) { "Thumbs.db", "desktop.ini" };
 
     private readonly ILogger _logger;
+    private readonly MediaType? _mediaType;
     private readonly HashSet<string> _usedNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<Guid> _visitedItems = [];
     private readonly List<(string EntryName, string FilePath)> _files = [];
@@ -55,9 +56,11 @@ public class ZipDownloadHelper
     /// Initializes a new instance of the <see cref="ZipDownloadHelper"/> class.
     /// </summary>
     /// <param name="logger">The logger.</param>
-    public ZipDownloadHelper(ILogger logger)
+    /// <param name="mediaType">Only includes files of this type, if set.</param>
+    public ZipDownloadHelper(ILogger logger, MediaType? mediaType = null)
     {
         _logger = logger;
+        _mediaType = mediaType;
         _usedNames.Add(SkippedListName);
     }
 
@@ -343,7 +346,9 @@ public class ZipDownloadHelper
                 AddItem(child, user, entryFolder, paths);
             }
 
-            if (paths.Length > 0
+            // With a type, only the files that the page shows are wanted
+            if (_mediaType is null
+                && paths.Length > 0
                 && BaseItem.LibraryManager.GetContentType(folder) is CollectionType.homevideos or CollectionType.photos
                 && BaseItem.LibraryManager.GetLibraryOptions(folder).EnablePhotos)
             {
@@ -358,6 +363,11 @@ public class ZipDownloadHelper
                 }
             }
 
+            return;
+        }
+
+        if (_mediaType is not null && item.MediaType != _mediaType)
+        {
             return;
         }
 

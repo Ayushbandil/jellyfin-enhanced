@@ -200,6 +200,28 @@ namespace MediaBrowser.Controller.Entities
 
         public static ICollectionManager CollectionManager { get; set; }
 
+        /// <inheritdoc />
+        public override List<string> GetUserDataKeys()
+        {
+            var list = base.GetUserDataKeys();
+
+            // A plain folder becomes a photo album with its first photo, and the other way around. That changes its id,
+            // so the other id is a key as well. Otherwise the folder would lose its favorite mark.
+            if (SourceType == SourceType.Library && !string.IsNullOrEmpty(Path))
+            {
+                if (GetType() == typeof(Folder))
+                {
+                    list.Add(LibraryManager.GetNewItemId(Path, typeof(PhotoAlbum)).ToString());
+                }
+                else if (GetType() == typeof(PhotoAlbum))
+                {
+                    list.Add(LibraryManager.GetNewItemId(Path, typeof(Folder)).ToString());
+                }
+            }
+
+            return list;
+        }
+
         public override bool CanDelete()
         {
             if (IsRoot)
@@ -2059,8 +2081,9 @@ namespace MediaBrowser.Controller.Entities
                     }
                 }
 
-                if (itemDto is not null && fields.ContainsField(ItemFields.RecursiveItemCount))
+                if (itemDto is not null)
                 {
+                    // Known at this point, so it costs nothing, and every place can show the same number
                     itemDto.RecursiveItemCount = totalCount;
                 }
 
