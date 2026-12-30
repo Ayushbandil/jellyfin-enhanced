@@ -5,7 +5,7 @@
 import { ServerConnections } from 'lib/jellyfin-apiclient';
 import appSettings from 'scripts/settings/appSettings';
 
-import { StartBuffer } from './galleryBuffer';
+import { getSecondsAhead, StartBuffer } from './galleryBuffer';
 import { Quality, StallMonitor } from './galleryQuality';
 import { cancelPreparation, createLoader, getSavedPosition, leaveBeginning, pausePreparation, prepare, returnSource, stopEncoding, takeSource } from './galleryStream';
 
@@ -149,6 +149,11 @@ export default class GalleryVideo {
             seeking: () => {
                 this.stalls.cancel();
                 if (this.started && this.hls) this.startBuffer.begin();
+                // hls.js finishes the part of an earlier position first when the new one is before it
+                if (this.started && this.hls && !getSecondsAhead(this.element)) {
+                    this.hls.stopLoad();
+                    this.hls.startLoad(this.element.currentTime);
+                }
                 if (this.preparation) leaveBeginning(this.preparation, this.element.currentTime);
             },
             pause: () => {
