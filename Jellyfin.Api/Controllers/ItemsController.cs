@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Jellyfin.Api.Extensions;
@@ -591,6 +592,11 @@ public class ItemsController : BaseJellyfinApiController
         // At the user root an unfiltered, non-recursive request is a plain listing of the user's libraries
         if ((recursive.HasValue && recursive.Value) || ids.Length != 0 || item is not UserRootFolder || query.HasFilters)
         {
+            if (query.Recursive && user is not null && includeItemTypes.Contains(BaseItemKind.Folder))
+            {
+                query.ExcludeItemIds = [.. query.ExcludeItemIds, .. GetLibraryLocationIds(user)];
+            }
+
             // folder.GetItems applies user-access filtering via the InternalItemsQuery's User.
             result = folder.GetItems(query);
             if (searchResultScores is not null && searchResultScores.Count > 0)
@@ -1176,4 +1182,21 @@ public class ItemsController : BaseJellyfinApiController
         [FromRoute, Required] Guid itemId,
         [FromBody, Required] UpdateUserItemDataDto userDataDto)
         => UpdateItemUserData(userId, itemId, userDataDto);
+
+    /// <summary>
+    /// Gets the folders on disk that are a whole library, because users know them as the library and not as a folder in it.
+    /// </summary>
+    private IEnumerable<Guid> GetLibraryLocationIds(Jellyfin.Database.Implementations.Entities.User user)
+    {
+        var locations = _libraryManager.GetUserRootFolder().GetChildren(user, true)
+            .OfType<CollectionFolder>()
+            .SelectMany(l => l.PhysicalLocations.Where(p => !string.Equals(p, l.Path, StringComparison.OrdinalIgnoreCase)))
+            .Select(Path.TrimEndingDirectorySeparator)
+            .ToList();
+
+        // A library can be a folder in another library, and is a folder there
+        return locations
+            .Where(l => !locations.Exists(other => l.StartsWith(other + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+            .SelectMany(l => new[] { _libraryManager.GetNewItemId(l, typeof(Folder)), _libraryManager.GetNewItemId(l, typeof(PhotoAlbum)) });
+    }
 }
