@@ -16,6 +16,7 @@ import AppDrawer, { isDrawerPath, NAV_PANEL_WIDTH } from './components/drawers/A
 import LibraryToolbar from './features/libraries/components/LibraryToolbar';
 import { LibraryProvider } from './features/libraries/hooks/useLibrary';
 import { isLibraryPath } from './features/libraries/utils/path';
+import { useLibraryTrail } from './hooks/useLibraryTrail';
 import { useNavPanel } from './hooks/useNavPanel';
 
 import './AppOverrides.scss';
@@ -27,6 +28,7 @@ export const Component = () => {
 
     const isMediumScreen = useMediaQuery((t: Theme) => t.breakpoints.up('md'));
     const isDrawerAvailable = isDrawerPath(location.pathname) && Boolean(user) && !(layoutManager.tv && isMediumScreen);
+    const trail = useLibraryTrail();
     const { isDockable, isPanelOpen, togglePanel } = useNavPanel();
     const isPanelVisible = isDrawerAvailable && isDockable && isPanelOpen;
     const isDrawerOpen = isDrawerActive && isDrawerAvailable && !isDockable;
@@ -97,6 +99,7 @@ export const Component = () => {
                                 isDocked={isPanelVisible}
                                 onClose={isPanelVisible ? onTogglePanel : onToggleDrawer}
                                 onOpen={onToggleDrawer}
+                                trail={trail}
                             />
                         )
                     }

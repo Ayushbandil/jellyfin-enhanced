@@ -2,6 +2,7 @@ import React, { FC } from 'react';
 
 import ResponsiveDrawer, { ResponsiveDrawerProps } from 'components/ResponsiveDrawer';
 
+import type { LibraryTrail } from '../../hooks/useLibraryTrail';
 import { ASYNC_USER_ROUTES } from '../../routes/asyncRoutes';
 import { LEGACY_USER_ROUTES } from '../../routes/legacyRoutes';
 
@@ -24,11 +25,16 @@ export const isDrawerPath = (path: string) => (
     MAIN_DRAWER_ROUTES.some(route => route.path === path || `/${route.path}` === path)
 );
 
-const AppDrawer: FC<ResponsiveDrawerProps> = ({
+interface AppDrawerProps extends ResponsiveDrawerProps {
+    trail?: LibraryTrail
+}
+
+const AppDrawer: FC<AppDrawerProps> = ({
     open = false,
     isDocked = false,
     onClose,
-    onOpen
+    onOpen,
+    trail
 }) => (
     <ResponsiveDrawer
         open={open}
@@ -37,7 +43,7 @@ const AppDrawer: FC<ResponsiveDrawerProps> = ({
         onClose={onClose}
         onOpen={onOpen}
     >
-        <MainDrawerContent isDocked={isDocked} onClose={onClose} />
+        <MainDrawerContent isDocked={isDocked} onClose={onClose} trail={trail} />
     </ResponsiveDrawer>
 );
 

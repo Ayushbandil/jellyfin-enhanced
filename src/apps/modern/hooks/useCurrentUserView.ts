@@ -8,11 +8,13 @@ import { useAncestors } from 'apps/modern/features/libraries/hooks/api/useAncest
 import { isDetailsPath, isLibraryPath } from 'apps/modern/features/libraries/utils/path';
 import useCurrentTab from 'hooks/useCurrentTab';
 
+import { isOnTrail, type LibraryTrail } from './useLibraryTrail';
+
 const HOME_PATH = '/home';
 const LIST_PATH = '/list';
 
 /** Gets the user view that the current page belongs to, including pages of nested folders and items. */
-export const useCurrentUserView = (userViews?: BaseItemDto[]) => {
+export const useCurrentUserView = (userViews?: BaseItemDto[], trail?: LibraryTrail) => {
     const { pathname } = useLocation();
     const [ searchParams ] = useSearchParams();
     const { activeTab } = useCurrentTab();
@@ -40,6 +42,12 @@ export const useCurrentUserView = (userViews?: BaseItemDto[]) => {
             return activeTab === 1 ? MetaView.Favorites : undefined;
         }
 
-        return directView ?? userViews?.find(({ Id }) => ancestors?.some(ancestor => ancestor.Id === Id));
-    }, [ activeTab, ancestors, collectionType, directView, isUserViewPath, pathname, userViews ]);
+        if (directView) return directView;
+
+        const ancestorIds = ancestors?.map(({ Id }) => Id) ?? [];
+        const trailView = isOnTrail(trail, itemId, ancestorIds)
+            && userViews?.find(({ Id }) => Id === trail?.libraryId);
+
+        return trailView || userViews?.find(({ Id }) => ancestorIds.includes(Id));
+    }, [ activeTab, ancestors, collectionType, directView, isUserViewPath, itemId, pathname, trail, userViews ]);
 };

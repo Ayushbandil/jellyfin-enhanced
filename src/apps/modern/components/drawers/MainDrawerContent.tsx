@@ -22,6 +22,7 @@ import globalize from 'lib/globalize';
 import { canSeeWaitingUploads } from 'utils/unsynced';
 
 import { useCurrentUserView } from '../../hooks/useCurrentUserView';
+import type { LibraryTrail } from '../../hooks/useLibraryTrail';
 import LibraryIcon from '../LibraryIcon';
 import DockedDrawerHeader from './DockedDrawerHeader';
 import DrawerHeaderLink from './DrawerHeaderLink';
@@ -39,17 +40,19 @@ interface MainDrawerContentProps {
     /** The drawer is docked beside the page. */
     isDocked?: boolean
     onClose: () => void
+    trail?: LibraryTrail
 }
 
 const MainDrawerContent: FC<MainDrawerContentProps> = ({
     isDocked = false,
-    onClose
+    onClose,
+    trail
 }) => {
     const { user } = useApi();
     const location = useLocation();
     const { data: userViewsData } = useUserViews({ userId: user?.Id });
     const userViews = userViewsData?.Items || [];
-    const currentUserView = useCurrentUserView(userViewsData?.Items);
+    const currentUserView = useCurrentUserView(userViewsData?.Items, trail);
     const webConfig = useWebConfig();
 
     const isHomeSelected = location.pathname === '/home' && (!location.search || location.search === '?tab=0');
