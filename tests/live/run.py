@@ -17,7 +17,7 @@ import world  # noqa: E402
 from jellyfin import Client, Ffmpeg, sign_in  # noqa: E402
 
 GROUPS = {'startup': 'test_1_startup', 'downloads': 'test_2_downloads', 'libraries': 'test_3_libraries', 'uploads': 'test_4_uploads',
-          'existing': 'test_5_existing', 'browser': 'test_6_browser'}
+          'unsynced': 'test_7_unsynced', 'existing': 'test_5_existing', 'browser': 'test_6_browser'}
 SERVER_DIR = os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), 'Jellyfin', 'Server') if os.name == 'nt' else None
 
 

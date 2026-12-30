@@ -8,6 +8,7 @@ These tests use a running Jellyfin server the way people do, through its web add
 | `downloads` | Download All and selections as one ZIP, what is left out, who is refused, safe deleting of home videos |
 | `libraries` | A library inside another library: opening, thumbnails, search, recently added, and nothing from outside |
 | `uploads` | Permission, names and contents, HEIC, repeats, resuming, cancelling, limits, moving into the library, lockout |
+| `unsynced` | Waiting uploads: their order, the filter, the numbers on folders, the list, and what changes after moving |
 | `existing` | The libraries that the server already has, whatever they are. Read only, except for one photo that is uploaded and deleted again |
 | `browser` | The web pages at desktop size, at phone size, and as the Android app shows them (simulated) |
 

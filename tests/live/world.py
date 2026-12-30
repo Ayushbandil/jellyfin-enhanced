@@ -106,7 +106,7 @@ class World:
                      *(f'Many/IMG_{n:03}.jpg' for n in range(1, MANY + 1)),
                      'Delete/video.mp4', 'Delete/video.jpg', 'Delete/keep.jpg', 'Delete/keep.txt',
                      'Missing/here.jpg', 'Missing/gone.jpg', 'All missing/a.jpg',
-                     'Upload/old.jpg', 'Move/old.jpg', 'Browser/old.jpg', 'Videos only/only.mp4']:
+                     'Upload/old.jpg', 'Move/old.jpg', 'Track/old 1.jpg', 'Track/old 2.jpg', 'Browser/old.jpg', 'Videos only/only.mp4']:
             self.put(photo if path.endswith('.jpg') else video if path.endswith('.mp4') else None, os.path.join(self.master, *path.split('/')))
         self.put(None, os.path.join(self.master, 'Trip', 'notes.txt'))
         for path in ['Zz Test Film (2020)/Zz Test Film (2020).mp4', 'Zz Loose Film (2019).mp4']:

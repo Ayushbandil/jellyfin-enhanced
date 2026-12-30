@@ -302,6 +302,83 @@ class Browser(unittest.TestCase):
         self.assertEqual(p.visible('.btnUpload').count(), 0)
         self.assertEqual(p.visible('.page:not(.hide) .btnDownloadAll').count() > 0, True)
 
+    # Keeping track of uploads
+
+    def upload_one(self, p, name):
+        p.pick([self.w.new_file(name)], None if p.phone else 'Upload files')
+        self.assertEqual(p.wait_uploaded(), '1 uploaded')
+        p.press('.btnCloseUploads')
+        first = f'.page:not(.hide) .itemsContainer .card:first-child [aria-label="{name[:-4]}"]'
+        try:
+            p.page.wait_for_selector(first, state='attached')
+        except BrowserTimeout:
+            self.fail('The new file is not at the top')
+
+    def first_ids(self, p):
+        return p.page.evaluate("() => [...document.querySelectorAll('.page:not(.hide) .itemsContainer .card[data-id]')].map(c => c.dataset.id)")
+
+    def slide(self, p):
+        p.page.wait_for_selector('.slideshowDialog .swiper-slide-active')
+        p.page.wait_for_timeout(900)
+        return p.page.evaluate("() => document.querySelector('.swiper-slide-active').dataset.itemid")
+
+    def check_tracking(self, p, name):
+        p.open(self.target)
+        self.upload_one(p, name + '.jpg')
+        for unsynced_only in (False, True):
+            if unsynced_only:
+                self.toggle_filter(p)
+                p.page.wait_for_function("() => { const c = [...document.querySelectorAll('.page:not(.hide) .itemsContainer .card')]; return c.length && c.every(i => i.querySelector('.unsyncedIndicator')); }")
+                p.page.wait_for_timeout(500)
+            ids = self.first_ids(p)
+            box = p.visible('.page:not(.hide) .itemsContainer .card').first.bounding_box()
+            (p.page.touchscreen.tap if p.phone else p.page.mouse.click)(box['x'] + box['width'] * .2, box['y'] + box['height'] * .4)
+            self.assertEqual(self.slide(p), ids[0], 'The tapped file did not open')
+            if len(ids) > 1 and unsynced_only:
+                p.page.keyboard.press('ArrowRight')
+                self.assertEqual(self.slide(p), ids[1], 'The next file is not the next one on the page')
+            p.page.go_back()
+            p.page.wait_for_selector('.slideshowDialog', state='detached')
+            p.page.wait_for_timeout(500)
+        self.toggle_filter(p)
+        p.page.wait_for_function("() => [...document.querySelectorAll('.page:not(.hide) .itemsContainer .card')].some(i => !i.querySelector('.unsyncedIndicator'))")
+
+    def toggle_filter(self, p):
+        p.press('.page:not(.hide) .btnFilter')
+        p.page.wait_for_timeout(600)
+        p.press('label:has(.chkUnsynced)')
+        p.page.wait_for_timeout(300)
+        p.press('.dialog .btnCancel')
+        p.page.wait_for_timeout(1000)
+
+    def test_26_unsynced(self):
+        """Desktop: a new upload is on top, the filter shows only uploads, and the gallery follows the page"""
+        self.need_uploads()
+        self.check_tracking(self.desktop(), 'desk tracked')
+
+    def check_list(self, p):
+        p.page.goto(self.w.url + '/web/#/unsynced')
+        p.page.wait_for_selector('#unsyncedPage .unsyncedFile')
+        text = p.page.locator('#unsyncedPage').inner_text()
+        self.assertIn('Browser', text)
+        self.assertNotIn(self.w.uploads, text)
+        self.assertLessEqual(p.page.evaluate('() => document.documentElement.scrollWidth - innerWidth'), 0, 'The page is too wide')
+        row = p.page.locator('#unsyncedPage .unsyncedFile[data-mediatype="Photo"]').first
+        row.scroll_into_view_if_needed()
+        p.press(row)
+        self.assertEqual(self.slide(p), row.get_attribute('data-id'))
+
+    def test_27_unsynced_page(self):
+        """Desktop: the Unsynced page lists the files, and a click opens the gallery"""
+        self.need_uploads()
+        self.check_list(self.desktop())
+
+    def test_28_folder_counts(self):
+        """Desktop: folders show how many files are inside, with photos too"""
+        p = self.desktop().open(self.w.libraries['big'])
+        card = p.page.locator(f'.page:not(.hide) .card[data-id="{self.posters}"] .folderCountIndicator').first
+        self.assertEqual(card.inner_text().strip(), str(len(self.w.users['everything'].items(parentId=self.posters))))
+
     # Phone
 
     def test_31_phone_folder(self):
@@ -341,6 +418,16 @@ class Browser(unittest.TestCase):
         self.assertEqual(p.wait_uploaded(), '9 uploaded')
         for path in files:
             self.assertEqual(read(self.uploaded(os.path.basename(path))), read(path))
+
+    def test_35_phone_unsynced(self):
+        """Phone: a new upload is on top, the filter shows only uploads, and the gallery follows the page"""
+        self.need_uploads()
+        self.check_tracking(self.phone(), 'phone tracked')
+
+    def test_36_phone_unsynced_page(self):
+        """Phone: the Unsynced page lists the files, and a tap opens the gallery"""
+        self.need_uploads()
+        self.check_list(self.phone())
 
     # The Android app
 
