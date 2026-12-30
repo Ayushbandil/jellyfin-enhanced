@@ -12,9 +12,6 @@ const MAX_SEPARATE_FILES = 5000;
 /** Longer lists do not fit in a URL. */
 const MAX_IDS_IN_QUERY = 100;
 
-/** Chrome drops downloads when more than about 10 start in a second. */
-const DOWNLOAD_INTERVAL_MS = 500;
-
 /** Movies and episodes can have other files, such as subtitles, that only the ZIP file includes. */
 const GALLERY_TYPES = [ 'Photo', 'Video' ];
 
@@ -38,7 +35,13 @@ export function openDownloadPage(serverId, ids, type) {
         token: ServerConnections.getApi(serverId).accessToken,
         ids: ids.join(',')
     });
-    shell.openUrl(new URL('assets/download.html', window.location.href.split('#')[0]).href + `#${params}`);
+    const url = new URL('assets/download.html', window.location.href.split('#')[0]).href + `#${params}`;
+    if (isAndroidApp()) {
+        shell.openUrl(url);
+    } else if (!window.open(url, '_blank')) {
+        // The browser blocks new tabs when the tap was too long ago
+        window.location.href = url;
+    }
 }
 
 /**
@@ -85,18 +88,17 @@ export async function getSeparateFiles(serverId, itemIds, fileCount, mediaType) 
     }
 }
 
-/** Saves files one by one. */
+/** Saves files one by one. Several files need the download page, because Chrome can lose files when it asks for their names. */
 export function saveSeparateFiles(serverId, ids) {
-    const libraryApi = getLibraryApi(ServerConnections.getApi(serverId));
-    if (isAndroidApp()) {
-        if (ids.length === 1) {
-            shell.openUrl(libraryApi.getDownloadUrl({ itemId: ids[0] }));
-            return;
-        }
-
+    if (ids.length > 1) {
         openDownloadPage(serverId, ids, 'files');
         return;
     }
 
-    multiDownload(ids.map(itemId => libraryApi.getDownloadUrl({ itemId })), DOWNLOAD_INTERVAL_MS);
+    const url = getLibraryApi(ServerConnections.getApi(serverId)).getDownloadUrl({ itemId: ids[0] });
+    if (isAndroidApp()) {
+        shell.openUrl(url);
+    } else {
+        multiDownload([ url ]);
+    }
 }

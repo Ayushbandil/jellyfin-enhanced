@@ -159,8 +159,8 @@ export async function downloadAsZip({ itemIds, serverId, name, mediaType }) {
         && (files.length === 1 || (files.length <= ASK_FIRST_COUNT && info.TotalSize < ASK_FIRST_BYTES));
     const choice = isSmallSelection ? 'files' : await askHowToSave(info, name, files?.length);
     if (!choice) return false;
-    if (isSmallSelection && !isAndroidApp()) {
-        toast(globalize.translate(files.length === 1 ? 'DownloadStartedOne' : 'DownloadStarted', files.length, getReadableSize(info.TotalSize)));
+    if (isSmallSelection && files.length === 1 && !isAndroidApp()) {
+        toast(globalize.translate('DownloadStartedOne', 1, getReadableSize(info.TotalSize)));
     }
 
     if (choice === 'files') {

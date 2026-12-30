@@ -289,7 +289,6 @@
     "DownloadSeparateFiles": "{0} separate files, for your gallery",
     "DownloadSize": "{0} files, {1} in total",
     "DownloadSizeOne": "{0} file, {1}",
-    "DownloadStarted": "Saving {0} files in Downloads, {1}",
     "DownloadStartedOne": "Saving 1 file in Downloads, {1}",
     "DownloadZipLargeWarning": "This is a very large download. Make sure you have enough free space. If the connection drops, it has to start again from the beginning.",
     "DownloadZipSize": "{0} files, {1} in total. They will be downloaded as one ZIP file.",

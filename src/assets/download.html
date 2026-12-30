@@ -8,13 +8,16 @@
     <style>
         body { margin: 0; padding: 20vh 1.5em 0; background: #101010; color: #fff; font: 1.1em sans-serif; text-align: center; }
         button { padding: 0.8em 2em; border: 0; border-radius: 0.3em; background: #00a4dc; color: #fff; font: inherit; }
+        button:disabled { opacity: 0.4; }
+        #hint { font-size: 0.85em; color: #bbb; }
         button.link { background: none; color: #00a4dc; text-decoration: underline; }
     </style>
 </head>
 <body>
     <p id="text">Open the library again and choose Download.</p>
-    <button id="start" type="button" hidden>Download again</button>
-    <p><button id="zip" class="link" type="button" hidden>One ZIP file instead</button></p>
+    <p id="hint" hidden></p>
+    <p><button id="main" type="button" hidden></button></p>
+    <p><button id="other" class="link" type="button" hidden></button></p>
     <script src="download.js"></script>
 </body>
 </html>

@@ -34,7 +34,7 @@ function download(url) {
     a.click();
 }
 
-export default function (urls, interval = 100) {
+export default function (urls) {
     if (!urls) {
         throw new Error('`urls` required');
     }
@@ -46,6 +46,6 @@ export default function (urls, interval = 100) {
     let delay = 0;
 
     urls.forEach(function (url) {
-        setTimeout(download.bind(null, url), interval * ++delay);
+        setTimeout(download.bind(null, url), 100 * ++delay);
     });
 }
