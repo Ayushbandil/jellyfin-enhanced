@@ -116,6 +116,13 @@ function getImgUrl(item, user) {
     }
 }
 
+/** Gets the address of the file of a photo or video. What the gallery shows can be a preview or a thumbnail. */
+function getOriginalFileUrl(item) {
+    const api = ServerConnections.getApi(item.ServerId);
+    if (!api || (item.MediaType !== 'Photo' && item.MediaType !== 'Video')) return null;
+    return getLibraryApi(api).getDownloadUrl({ itemId: item.Id });
+}
+
 const TICKS_PER_SECOND = 10000000;
 
 /** Moving images lose their motion when the server resizes them. */
@@ -797,6 +804,7 @@ export default function (options) {
         return getSwiperSlideHtmlFromSlide({
             originalImage: getImgUrl(item, currentOptions.user),
             screenImage: useFakeZoomImage ? null : getScreenImageUrl(item),
+            downloadUrl: getOriginalFileUrl(item),
             isVideo: !!galleryVideo && isVideo(item),
             Id: item.Id,
             ServerId: item.ServerId
@@ -810,7 +818,8 @@ export default function (options) {
      */
     function getSwiperSlideHtmlFromSlide(item) {
         let html = '';
-        html += '<div class="swiper-slide" data-original="' + item.originalImage + '" data-itemid="' + item.Id + '" data-serverid="' + item.ServerId + '">';
+        const downloadUrl = item.downloadUrl ?? item.originalImage;
+        html += '<div class="swiper-slide" data-download="' + downloadUrl + '" data-original="' + item.originalImage + '" data-itemid="' + item.Id + '" data-serverid="' + item.ServerId + '">';
         // Videos can't be zoomed
         html += item.isVideo ? '<div class="galleryVideoPoster">' : '<div class="swiper-zoom-container">';
         if (useFakeZoomImage) {
@@ -853,7 +862,7 @@ export default function (options) {
 
             if (slide) {
                 return {
-                    url: slide.getAttribute('data-original'),
+                    url: slide.getAttribute('data-download'),
                     shareUrl: slide.getAttribute('data-original'),
                     itemId: slide.getAttribute('data-itemid'),
                     serverId: slide.getAttribute('data-serverid')
