@@ -142,11 +142,15 @@ export function getSyncIndicator(item) {
 }
 
 /**
- * Marks an uploaded item that is not in the library yet.
+ * Marks an uploaded item that is not in the library yet, or a folder with such items.
  * @param {object} item The item.
  * @returns {string} The HTML of the mark.
  */
 export function getUnsyncedIndicator(item) {
+    if (item.UnsyncedCount) {
+        return `<div class="unsyncedIndicator">${escapeHtml(globalize.translate('UnsyncedCount', item.UnsyncedCount))}</div>`;
+    }
+
     if (!item.UnsyncedUploader) return '';
 
     return `<div class="unsyncedIndicator" title="${escapeHtml(globalize.translate('UnsyncedHelp', item.UnsyncedUploader))}">${escapeHtml(globalize.translate('Unsynced'))}</div>`;

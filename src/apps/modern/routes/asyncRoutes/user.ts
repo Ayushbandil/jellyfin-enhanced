@@ -17,5 +17,6 @@ export const ASYNC_USER_ROUTES: AsyncRoute[] = [
     { path: 'quickconnect', page: 'quickConnect' },
     { path: 'search' },
     { path: 'tv', page: 'shows', type: AppType.Modern },
+    { path: 'unsynced' },
     { path: 'userprofile', page: 'user/userprofile' }
 ];

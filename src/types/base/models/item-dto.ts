@@ -26,4 +26,6 @@ export interface ItemDto extends BaseItem, TimerInfo, SeriesTimerInfo, SearchHin
     'CurrentProgram'?: ItemDto;
     /** The user who uploaded this item, while it is not in the library yet. */
     'UnsyncedUploader'?: string | null;
+    /** The number of such items in this folder and the folders below it. */
+    'UnsyncedCount'?: number | null;
 }

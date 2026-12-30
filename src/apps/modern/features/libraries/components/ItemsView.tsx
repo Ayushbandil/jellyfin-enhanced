@@ -18,6 +18,7 @@ import type { CardOptions } from 'types/cardOptions';
 import { type LibraryViewSettings, ViewMode } from 'types/library';
 import { LibraryTab } from 'types/libraryTab';
 import type { ListOptions } from 'types/listOptions';
+import { isOnlyUnsynced, isUploadsTab, UNSYNCED_FILTER, withUnsyncedFirst } from 'utils/unsynced';
 
 import AlphabetPicker from './AlphabetPicker';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -158,7 +159,7 @@ const ItemsView: FC = () => {
 
     const getItems = useCallback(() => {
         if (!itemsResult?.data?.Items?.length) {
-            return <NoItemsMessage message={noItemsMessage ?? 'MessageNoItemsAvailable'} />;
+            return <NoItemsMessage message={isOnlyUnsynced(viewSettings) ? 'UnsyncedNoneHere' : noItemsMessage ?? 'MessageNoItemsAvailable'} />;
         }
 
         if (libraryViewSettings.ViewMode === ViewMode.ListView) {
@@ -180,7 +181,8 @@ const ItemsView: FC = () => {
         itemsResult?.data?.Items,
         getListOptions,
         getCardOptions,
-        noItemsMessage
+        noItemsMessage,
+        viewSettings
     ]);
 
     const handleAlphabetChange = useCallback((newValue: string | null | undefined) => {
@@ -190,6 +192,12 @@ const ItemsView: FC = () => {
             Alphabet: newValue
         }));
     }, [setLibraryViewSettings]);
+
+    const galleryQuery = useMemo(() => isUploadsTab(viewType, collectionType) ? {
+        SortBy: withUnsyncedFirst(libraryViewSettings.SortBy).join(','),
+        SortOrder: libraryViewSettings.SortOrder,
+        ...(isOnlyUnsynced(libraryViewSettings) && { ParentId: parentId, Recursive: true, Filters: UNSYNCED_FILTER })
+    } : undefined, [ collectionType, libraryViewSettings, parentId, viewType ]);
 
     const hasSortName = !libraryViewSettings.SortBy.includes(ItemSortBy.Random);
 
@@ -217,6 +225,7 @@ const ItemsView: FC = () => {
                     parentId={parentId}
                     reloadItems={itemsResult?.refetch}
                     queryKey={allItemsQueryKey}
+                    galleryQuery={galleryQuery}
                 >
                     {getItems()}
                 </ItemsContainer>

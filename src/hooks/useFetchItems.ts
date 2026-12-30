@@ -30,6 +30,7 @@ import { LibraryTab } from 'types/libraryTab';
 import { ItemKind } from 'types/base/models/item-kind';
 import type { ItemDtoQueryResult } from 'types/base/models/item-dto-query-result';
 import type { ItemDto } from 'types/base/models/item-dto';
+import { isOnlyUnsynced, withUnsyncedFirst } from 'utils/unsynced';
 
 const fetchGetItems = async (
     currentApi: JellyfinApiContext,
@@ -297,7 +298,8 @@ const fetchGetItemsViewByType = async (
                 response = await getLibraryApi(api).getItems(
                     {
                         userId: user.Id,
-                        recursive: false,
+                        // Uploads can be anywhere in the library
+                        recursive: isOnlyUnsynced(libraryViewSettings),
                         imageTypeLimit: 1,
                         parentId: parentId ?? undefined,
                         enableImageTypes: [libraryViewSettings.ImageType, ImageType.Backdrop],
@@ -305,7 +307,7 @@ const fetchGetItemsViewByType = async (
                         ...getFiltersQuery(viewType, libraryViewSettings),
                         ...getLimitQuery(),
                         ...getAlphaPickerQuery(libraryViewSettings),
-                        sortBy: libraryViewSettings.SortBy,
+                        sortBy: withUnsyncedFirst(libraryViewSettings.SortBy),
                         sortOrder: [libraryViewSettings.SortOrder],
                         includeItemTypes: itemType,
                         startIndex: libraryViewSettings.StartIndex
@@ -340,7 +342,9 @@ const fetchGetItemsViewByType = async (
                         ...getLimitQuery(),
                         ...getAlphaPickerQuery(libraryViewSettings),
                         isFavorite: viewType === LibraryTab.Favorites ? true : undefined,
-                        sortBy: libraryViewSettings.SortBy,
+                        sortBy: viewType === LibraryTab.Photos || viewType === LibraryTab.Videos ?
+                            withUnsyncedFirst(libraryViewSettings.SortBy) :
+                            libraryViewSettings.SortBy,
                         sortOrder: [libraryViewSettings.SortOrder],
                         includeItemTypes: itemType,
                         startIndex: libraryViewSettings.StartIndex

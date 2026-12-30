@@ -1,6 +1,7 @@
 import AccountCircle from '@mui/icons-material/AccountCircle';
 import AppSettingsAlt from '@mui/icons-material/AppSettingsAlt';
 import Close from '@mui/icons-material/Close';
+import CloudUpload from '@mui/icons-material/CloudUpload';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import Download from '@mui/icons-material/Download';
 import Edit from '@mui/icons-material/Edit';
@@ -23,6 +24,7 @@ import { useQuickConnectEnabled } from 'hooks/useQuickConnect';
 import globalize from 'lib/globalize';
 import shell from 'scripts/shell';
 import Dashboard from 'utils/dashboard';
+import { canSeeWaitingUploads } from 'utils/unsynced';
 
 export const ID = 'app-user-menu';
 
@@ -103,6 +105,20 @@ const AppUserMenu: FC<AppUserMenuProps> = ({
                     {globalize.translate('Settings')}
                 </ListItemText>
             </MenuItem>
+            {canSeeWaitingUploads(user) && (
+                <MenuItem
+                    component={Link}
+                    to='/unsynced'
+                    onClick={onMenuClose}
+                >
+                    <ListItemIcon>
+                        <CloudUpload />
+                    </ListItemIcon>
+                    <ListItemText>
+                        {globalize.translate('Unsynced')}
+                    </ListItemText>
+                </MenuItem>
+            )}
 
             {(appHost.supports(AppFeature.DownloadManagement) || appHost.supports(AppFeature.ClientSettings)) && (
                 <Divider />

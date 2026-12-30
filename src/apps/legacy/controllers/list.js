@@ -165,6 +165,11 @@ function modifyQueryWithFilters(instance, query) {
         hasFilters = true;
     }
 
+    if (filters.IsUnsynced) {
+        queryFilters.push('IsUnsynced');
+        hasFilters = true;
+    }
+
     query.Filters = queryFilters.length ? queryFilters.join(',') : null;
     instance.setFilterStatus(hasFilters);
 
@@ -237,6 +242,12 @@ function updateAlphaPickerState(instance) {
             }
         }
     }
+}
+
+/** Whether uploads can wait in a folder or below it. */
+function canHaveUploads(item) {
+    return item?.Type === 'Folder' || item?.Type === 'PhotoAlbum'
+        || [ 'homevideos', 'photos' ].includes(item?.CollectionType);
 }
 
 function getItems(instance, params, item, sortBy, startIndex, limit) {
@@ -343,6 +354,28 @@ function getItems(instance, params, item, sortBy, startIndex, limit) {
         instance.queryRecursive = true;
         query.IncludeItemTypes = 'Video,Movie,Series,Music,MusicVideo';
         query.Recursive = true;
+    }
+
+    if (canHaveUploads(item)) {
+        const isUnsynced = instance.getFilters().IsUnsynced;
+        if (isUnsynced) {
+            // Uploads can be anywhere below this folder
+            instance.queryRecursive = true;
+            query.Recursive = true;
+        }
+
+        if (!sortBy) {
+            const sortValues = instance.getSortValues();
+            query.SortBy = `Unsynced,${sortValues.sortBy}`;
+            query.SortOrder = sortValues.sortOrder;
+
+            // The gallery goes through the same items in the same order
+            instance.itemsContainer.setAttribute('data-galleryquery', JSON.stringify({
+                SortBy: query.SortBy,
+                SortOrder: query.SortOrder,
+                ...(isUnsynced && { ParentId: item.Id, Recursive: true, Filters: 'IsUnsynced' })
+            }));
+        }
     }
 
     return apiClient.getItems(apiClient.getCurrentUserId(), modifyQueryWithFilters(instance, query));
@@ -523,6 +556,10 @@ class ItemsView {
 
         function getItemsHtml(items) {
             const settings = self.getViewSettings();
+
+            if (!items.length && canHaveUploads(self.currentItem) && self.getFilters().IsUnsynced) {
+                return `<p class="centerMessage">${globalize.translate('UnsyncedNoneHere')}</p>`;
+            }
 
             if (settings.imageType === 'list') {
                 return listView.getListViewHtml({
@@ -1048,6 +1085,8 @@ class ItemsView {
             IsUnplayed: userSettings.getFilter(basekey + '-filter-IsUnplayed') === 'true',
             IsFavorite: userSettings.getFilter(basekey + '-filter-IsFavorite') === 'true',
             IsResumable: userSettings.getFilter(basekey + '-filter-IsResumable') === 'true',
+            // The filter only shows for folders that can have uploads, so it must not work anywhere else
+            IsUnsynced: canHaveUploads(this.currentItem) && userSettings.getFilter(basekey + '-filter-IsUnsynced') === 'true',
             Is4K: userSettings.getFilter(basekey + '-filter-Is4K') === 'true',
             IsHD: userSettings.getFilter(basekey + '-filter-IsHD') === 'true',
             IsSD: userSettings.getFilter(basekey + '-filter-IsSD') === 'true',
@@ -1205,6 +1244,10 @@ class ItemsView {
     getVisibleFilters() {
         const filters = [];
         const params = this.params;
+
+        if (canHaveUploads(this.currentItem)) {
+            filters.push('IsUnsynced');
+        }
 
         if (params.type !== 'nextup') {
             if (params.type === 'Programs') {

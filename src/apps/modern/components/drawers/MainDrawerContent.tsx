@@ -1,3 +1,4 @@
+import CloudUpload from '@mui/icons-material/CloudUpload';
 import Favorite from '@mui/icons-material/Favorite';
 import Home from '@mui/icons-material/Home';
 import Divider from '@mui/material/Divider';
@@ -17,6 +18,7 @@ import { useUserViews } from 'hooks/api/useUserViews';
 import { useApi } from 'hooks/useApi';
 import { useWebConfig } from 'hooks/useWebConfig';
 import globalize from 'lib/globalize';
+import { canSeeWaitingUploads } from 'utils/unsynced';
 
 import LibraryIcon from '../LibraryIcon';
 import DrawerHeaderLink from './DrawerHeaderLink';
@@ -53,6 +55,16 @@ const MainDrawerContent = () => {
                         <ListItemText primary={globalize.translate('Favorites')} />
                     </ListItemLink>
                 </ListItem>
+                {canSeeWaitingUploads(user) && (
+                    <ListItem disablePadding>
+                        <ListItemLink to='/unsynced'>
+                            <ListItemIcon>
+                                <CloudUpload />
+                            </ListItemIcon>
+                            <ListItemText primary={globalize.translate('Unsynced')} />
+                        </ListItemLink>
+                    </ListItem>
+                )}
             </List>
 
             {/* CUSTOM LINKS */}

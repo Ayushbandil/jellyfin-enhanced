@@ -44,7 +44,9 @@ export interface ItemsContainerProps {
     parentId?: ParentId;
     reloadItems?: () => void;
     getItemsHtml?: () => string;
-    queryKey?: QueryKey
+    queryKey?: QueryKey;
+    /** What the gallery shows after a tap on an item. Without it, that is the folder of the item. */
+    galleryQuery?: Record<string, unknown>
 }
 
 const ItemsContainer: FC<PropsWithChildren<ItemsContainerProps>> = ({
@@ -57,6 +59,7 @@ const ItemsContainer: FC<PropsWithChildren<ItemsContainerProps>> = ({
     queryKey,
     reloadItems,
     getItemsHtml,
+    galleryQuery,
     children
 }) => {
     const queryClient = useQueryClient();
@@ -397,7 +400,11 @@ const ItemsContainer: FC<PropsWithChildren<ItemsContainerProps>> = ({
     );
 
     return (
-        <Box ref={itemsContainerRef} className={itemsContainerClass}>
+        <Box
+            ref={itemsContainerRef}
+            className={itemsContainerClass}
+            data-galleryquery={galleryQuery && JSON.stringify(galleryQuery)}
+        >
             {children}
         </Box>
     );

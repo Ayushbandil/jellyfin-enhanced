@@ -1,0 +1,49 @@
+.unsyncedContent {
+    max-width: 60em;
+}
+
+.unsyncedFolder {
+    margin-top: 2em;
+
+    .sectionTitle {
+        margin-bottom: 0.25em;
+        overflow-wrap: anywhere;
+    }
+}
+
+.unsyncedPath {
+    display: flex;
+    align-items: center;
+    margin-top: 0.75em;
+
+    code {
+        overflow-wrap: anywhere;
+    }
+}
+
+.unsyncedPathText {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.unsyncedFile {
+    text-align: start;
+}
+
+.unsyncedImage {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 4em;
+    height: 4em;
+    margin: 0.4em 0;
+    border-radius: 0.2em;
+    object-fit: cover;
+    background: rgba(128, 128, 128, 0.2);
+}
+
+.unsyncedName {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}

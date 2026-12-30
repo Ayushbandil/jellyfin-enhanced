@@ -7,8 +7,12 @@ import Checkbox from '@mui/material/Checkbox';
 import globalize from 'lib/globalize';
 import { LibraryViewSettings } from 'types/library';
 import { LibraryTab } from 'types/libraryTab';
+import { isUploadsTab, UNSYNCED_FILTER } from 'utils/unsynced';
+
+import { useLibrary } from '../../hooks/useLibrary';
 
 const defaultFiltersOptions = [
+    { label: 'Unsynced', value: UNSYNCED_FILTER },
     { label: 'Played', value: ItemFilter.IsPlayed },
     { label: 'Unplayed', value: ItemFilter.IsUnplayed },
     { label: 'Favorite', value: ItemFilter.IsFavorite },
@@ -31,6 +35,7 @@ const FiltersStatus: FC<FiltersStatusProps> = ({
     libraryViewSettings,
     setLibraryViewSettings
 }) => {
+    const { collectionType } = useLibrary();
     let statusFiltersOptions = defaultFiltersOptions;
 
     if (viewType === LibraryTab.Books) {
@@ -79,6 +84,10 @@ const FiltersStatus: FC<FiltersStatusProps> = ({
             visibleFiltersStatus.push(ItemFilter.IsUnplayed);
             visibleFiltersStatus.push(ItemFilter.IsPlayed);
             visibleFiltersStatus.push(ItemFilter.IsResumable);
+        }
+
+        if (isUploadsTab(viewType, collectionType)) {
+            visibleFiltersStatus.push(UNSYNCED_FILTER);
         }
 
         return visibleFiltersStatus;

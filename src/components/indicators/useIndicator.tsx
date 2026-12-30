@@ -103,6 +103,14 @@ const useIndicator = (item: ItemDto) => {
     };
 
     const getUnsyncedIndicator = () => {
+        if (item.UnsyncedCount) {
+            return (
+                <Box className='unsyncedIndicator'>
+                    {globalize.translate('UnsyncedCount', item.UnsyncedCount)}
+                </Box>
+            );
+        }
+
         if (!item.UnsyncedUploader) return null;
 
         return (

@@ -206,6 +206,18 @@ function getItemInfoFromCard(card) {
     };
 }
 
+/** Gets what the gallery shows, so that swiping follows the order on the screen. */
+function getGalleryQuery(itemsContainer, sortParentId) {
+    const query = itemsContainer?.getAttribute('data-galleryquery');
+    if (query) return JSON.parse(query);
+
+    const sortValues = userSettings.getSortValuesLegacy(sortParentId, 'SortName');
+    return {
+        SortBy: sortValues.sortBy,
+        SortOrder: sortValues.sortOrder
+    };
+}
+
 const GALLERY_ACTIONS = [ ItemAction.Link, ItemAction.Play, ItemAction.Resume ];
 
 /** Photos and home videos open in the gallery, unless something else than this screen plays them. */
@@ -259,11 +271,7 @@ function executeAction(card, target, action) {
 
         // The menu of the item still offers the normal player
         if (item.Type === 'Video' && GALLERY_ACTIONS.includes(action)) {
-            const sortValues = userSettings.getSortValuesLegacy(sortParentId, 'SortName');
-            playbackManager.playInGallery(item, {
-                SortBy: sortValues.sortBy,
-                SortOrder: sortValues.sortOrder
-            });
+            playbackManager.playInGallery(item, getGalleryQuery(itemsContainer, sortParentId));
             return;
         }
     }
@@ -294,7 +302,7 @@ function executeAction(card, target, action) {
                     ids: [playableItemId],
                     startPositionTicks: startPositionTicks,
                     serverId: serverId,
-                    queryOptions: {
+                    queryOptions: item.MediaType === 'Photo' ? getGalleryQuery(itemsContainer, sortParentId) : {
                         SortBy: sortValues.sortBy,
                         SortOrder: sortValues.sortOrder
                     }
