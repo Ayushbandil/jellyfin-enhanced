@@ -10,7 +10,7 @@ import appSettings from 'scripts/settings/appSettings';
 
 import { enableHlsJsPlayer } from '../htmlMediaHelper';
 
-import { getSmoothProfile, limitFrameRate, ORIGINAL_BITRATE, Quality, SMOOTH_BITRATE } from './galleryQuality';
+import { getQualityProfile, limitFrameRate, Quality, StallMonitor } from './galleryQuality';
 
 const TICKS_PER_SECOND = 10000000;
 
@@ -21,14 +21,32 @@ const PROGRESS_INTERVAL = 10 * 1000;
 const END_MARGIN = 2;
 
 const QUALITY_KEY = 'galleryVideoQuality';
+/** How long Auto stays at the lower quality. */
+const AUTO_LOW_TIME = 10 * 60 * 1000;
+
+/** The first part takes longer, because the server has to start converting. */
+const MAX_START_TIME = 15 * 1000;
+
 const AUTO_NEXT_KEY = 'galleryAutoNext';
 
 export function getQuality() {
-    return appSettings.get(QUALITY_KEY) === Quality.Original ? Quality.Original : Quality.Smooth;
+    const quality = appSettings.get(QUALITY_KEY);
+    return Object.values(Quality).includes(quality) ? quality : Quality.Auto;
 }
 
 export function setQuality(quality) {
     appSettings.set(QUALITY_KEY, quality);
+    // Choosing Auto again gives the higher quality another chance
+    autoLowUntil = 0;
+}
+
+let autoLowUntil = 0;
+
+/** Gets the quality that is used now, which is never Auto. */
+export function getActiveQuality() {
+    const quality = getQuality();
+    if (quality !== Quality.Auto) return quality;
+    return Date.now() < autoLowUntil ? Quality.P720F30 : Quality.P1080F60;
 }
 
 export function isAutoNextEnabled() {
@@ -84,22 +102,28 @@ export default class GalleryVideo {
         this.failed = false;
         // Counts the requests, so that late answers for an earlier video are ignored
         this.request = 0;
+        this.stalls = new StallMonitor();
 
         this.listeners = {
             playing: () => {
                 this.loading = false;
+                this.started = true;
                 this.#reportStart();
+                if (this.stalls.end(performance.now())) this.#lowerQuality();
                 this.onChange();
             },
             waiting: () => {
                 this.loading = true;
+                if (this.started && !this.element.seeking && !this.element.ended) this.stalls.begin(performance.now());
                 this.onChange();
             },
             canplay: () => {
                 this.loading = false;
                 this.onChange();
             },
+            seeking: () => this.stalls.cancel(),
             pause: () => {
+                this.stalls.cancel();
                 this.#reportProgress();
                 this.onChange();
             },
@@ -148,7 +172,11 @@ export default class GalleryVideo {
         this.failed = false;
         this.suspended = false;
         this.startTime = startTime ?? this.#getSavedPosition(item);
+        this.started = false;
+        this.stalls.reset();
         const request = ++this.request;
+        this.openedAt = performance.now();
+        this.watchTimer = setInterval(() => this.#checkSpeed(), 1000);
 
         container.appendChild(this.element);
         this.onChange();
@@ -242,6 +270,7 @@ export default class GalleryVideo {
     }
 
     #unload() {
+        clearInterval(this.watchTimer);
         this.#reportStop();
         this.#stopEncoding(this.source?.playSessionId, this.item);
         this.source = null;
@@ -258,6 +287,22 @@ export default class GalleryVideo {
         for (const [ name, listener ] of Object.entries(this.listeners)) {
             this.element.removeEventListener(name, listener);
         }
+    }
+
+    /** Notices a video that does not get going, or that stopped for too long. */
+    #checkSpeed() {
+        const now = performance.now();
+        const isStartTooLong = !this.started && this.loading && now - this.openedAt >= MAX_START_TIME;
+        if (isStartTooLong || this.stalls.isTooLong(now)) this.#lowerQuality();
+    }
+
+    /** Continues with less data, if the quality was not chosen. */
+    #lowerQuality() {
+        this.stalls.reset();
+        if (getQuality() !== Quality.Auto || getActiveQuality() === Quality.P720F30) return;
+
+        autoLowUntil = Date.now() + AUTO_LOW_TIME;
+        this.retry();
     }
 
     #getSavedPosition(item) {
@@ -283,19 +328,19 @@ export default class GalleryVideo {
     /** Asks the server how to play the video. */
     async #getSource(item) {
         const apiClient = ServerConnections.getApiClient(item.ServerId);
-        const smooth = getQuality() === Quality.Smooth;
-        const profile = profileBuilder({});
+        const quality = getActiveQuality();
+        const profile = getQualityProfile(profileBuilder({}), quality);
 
         const { data } = await getMediaInfoApi(ServerConnections.getApi(item.ServerId)).getPostedPlaybackInfo({
             itemId: item.Id,
             userId: apiClient.getCurrentUserId(),
             playbackInfoDto: {
                 UserId: apiClient.getCurrentUserId(),
-                MaxStreamingBitrate: smooth ? SMOOTH_BITRATE : ORIGINAL_BITRATE,
+                MaxStreamingBitrate: profile.MaxStreamingBitrate,
                 AutoOpenLiveStream: true,
                 // Subtitles are not shown in the gallery
                 SubtitleStreamIndex: -1,
-                DeviceProfile: smooth ? getSmoothProfile(profile) : { ...profile, MaxStreamingBitrate: ORIGINAL_BITRATE }
+                DeviceProfile: profile
             }
         });
 
@@ -322,7 +367,7 @@ export default class GalleryVideo {
             ...result,
             playMethod: 'Transcode',
             isHls: source.TranscodingSubProtocol === 'hls',
-            url: apiClient.getUrl(smooth ? limitFrameRate(source.TranscodingUrl) : source.TranscodingUrl)
+            url: apiClient.getUrl(limitFrameRate(source.TranscodingUrl, quality))
         };
     }
 

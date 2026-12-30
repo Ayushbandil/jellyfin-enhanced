@@ -22,7 +22,8 @@ import datetime from '../../scripts/datetime';
 import { playbackManager } from '../playback/playbackmanager';
 import { appRouter } from '../router/appRouter';
 
-import GalleryVideo, { canOpenInExternalPlayer, getQuality, isAutoNextEnabled, setAutoNextEnabled, setQuality } from './galleryVideo';
+import actionsheet from '../actionSheet/actionSheet';
+import GalleryVideo, { canOpenInExternalPlayer, getActiveQuality, getQuality, isAutoNextEnabled, setAutoNextEnabled, setQuality } from './galleryVideo';
 import { Quality } from './galleryQuality';
 
 import './style.scss';
@@ -137,6 +138,22 @@ function getScreenImageUrl(item) {
     });
 }
 
+/** The names of the qualities, in the order of the menu. */
+const QUALITY_NAMES = {
+    [Quality.Auto]: { name: 'Auto', details: 'GalleryQualityAutoHelp' },
+    [Quality.P1080F60]: { name: 'GalleryQuality1080p60', details: 'GalleryQuality1080p60Help' },
+    [Quality.P1080F30]: { name: 'GalleryQuality1080p30', details: 'GalleryQuality1080p30Help' },
+    [Quality.P720F30]: { name: 'GalleryQuality720p30', details: 'GalleryQuality720p30Help' },
+    [Quality.Original]: { name: 'GalleryOriginal', details: 'GalleryOriginalHelp' }
+};
+
+function getQualityLabel() {
+    const quality = getQuality();
+    const name = globalize.translate(QUALITY_NAMES[quality].name);
+    // Show that Auto had to give in
+    return quality === Quality.Auto && getActiveQuality() === Quality.P720F30 ? `${name} (720p)` : name;
+}
+
 function isVideo(item) {
     return item?.MediaType === 'Video';
 }
@@ -188,6 +205,8 @@ export default function (options) {
     let isAdvancing = false;
     /** Whether the position slider is being dragged. */
     let isSeeking = false;
+    /** Whether the menu of the qualities is open. */
+    let isMenuOpen = false;
 
     /**
      * Creates the HTML markup for the dialog and the OSD.
@@ -344,8 +363,6 @@ export default function (options) {
 
     /** Generates the controls that are shown below videos. */
     function getVideoControlsHtml() {
-        const quality = (value, label) => `<button type="button" class="galleryChip btnGalleryQuality" data-quality="${value}">${globalize.translate(label)}</button>`;
-
         let html = '<div class="galleryVideoControls hide">';
         html += '<div class="galleryVideoPosition">';
         html += '<span class="galleryVideoTime">0:00</span>';
@@ -353,8 +370,7 @@ export default function (options) {
         html += '<span class="galleryVideoDuration"></span>';
         html += '</div>';
         html += '<div class="galleryVideoOptions">';
-        html += quality(Quality.Smooth, 'GallerySmooth');
-        html += quality(Quality.Original, 'GalleryOriginal');
+        html += '<button type="button" class="galleryChip btnGalleryQuality"></button>';
         html += `<button type="button" class="galleryChip btnGalleryAutoNext">${globalize.translate('GalleryAutoNext')}</button>`;
         if (canOpenInExternalPlayer()) {
             html += `<button type="button" class="galleryChip galleryChip-vlc btnGalleryVlc">${globalize.translate('GalleryOpenInVlc')}</button>`;
@@ -384,14 +400,7 @@ export default function (options) {
             galleryVideo.seek(slider.value / 1000 * galleryVideo.duration);
         });
 
-        for (const button of dialog.querySelectorAll('.btnGalleryQuality')) {
-            button.addEventListener('click', getClickHandler(() => {
-                const quality = button.getAttribute('data-quality');
-                if (quality === getQuality()) return;
-                setQuality(quality);
-                galleryVideo.retry();
-            }));
-        }
+        dialog.querySelector('.btnGalleryQuality').addEventListener('click', getClickHandler(showQualityMenu));
 
         dialog.querySelector('.btnGalleryAutoNext').addEventListener('click', getClickHandler(() => {
             setAutoNextEnabled(!isAutoNextEnabled());
@@ -416,6 +425,29 @@ export default function (options) {
         });
     }
 
+    function showQualityMenu(e) {
+        isMenuOpen = true;
+        actionsheet.show({
+            title: globalize.translate('Quality'),
+            positionTo: e.currentTarget || e.target,
+            items: Object.entries(QUALITY_NAMES).map(([ id, { name, details } ]) => ({
+                id,
+                name: globalize.translate(name),
+                secondaryText: globalize.translate(details),
+                selected: id === getQuality()
+            }))
+        }).then(id => {
+            if (!id || !galleryVideo) return;
+
+            const before = getActiveQuality();
+            setQuality(id);
+            if (getActiveQuality() !== before) galleryVideo.retry();
+            updateVideoControls();
+        }).catch(() => { /* Nothing was chosen */ }).finally(() => {
+            isMenuOpen = false;
+        });
+    }
+
     /** Shows the state of the current video. */
     function updateVideoControls() {
         if (!dialog || !galleryVideo) return;
@@ -430,11 +462,7 @@ export default function (options) {
         dialog.querySelector('.galleryVideoTime').textContent = datetime.getDisplayRunningTime(time * TICKS_PER_SECOND);
         dialog.querySelector('.galleryVideoDuration').textContent = datetime.getDisplayRunningTime(duration * TICKS_PER_SECOND);
 
-        for (const button of dialog.querySelectorAll('.btnGalleryQuality')) {
-            const selected = button.getAttribute('data-quality') === getQuality();
-            button.classList.toggle('galleryChip-selected', selected);
-            button.setAttribute('aria-pressed', selected);
-        }
+        dialog.querySelector('.btnGalleryQuality').textContent = globalize.translate('GalleryQuality', getQualityLabel());
         const btnAutoNext = dialog.querySelector('.btnGalleryAutoNext');
         btnAutoNext.classList.toggle('galleryChip-selected', isAutoNextEnabled());
         btnAutoNext.setAttribute('aria-pressed', isAutoNextEnabled());
@@ -913,7 +941,7 @@ export default function (options) {
      */
     function hideOsd() {
         // Keep the controls while they are needed
-        if (isSeeking || (galleryVideo?.item && (galleryVideo.paused || galleryVideo.failed))) {
+        if (isSeeking || isMenuOpen || (galleryVideo?.item && (galleryVideo.paused || galleryVideo.failed))) {
             startHideTimer();
             return;
         }
@@ -1062,6 +1090,8 @@ export default function (options) {
 
     /** Escape closes the slideshow, and the space bar plays and pauses videos. */
     function onKeyDown(event) {
+        if (isMenuOpen) return;
+
         if (event.key === 'Escape' && !layoutManager.tv) {
             event.stopPropagation();
             dialogHelper.close(dialog);
