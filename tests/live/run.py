@@ -2,6 +2,7 @@
 import argparse
 import getpass
 import os
+import secrets
 import shutil
 import sys
 import time
@@ -89,7 +90,7 @@ def shorten(details):
 
 
 def get_admin(url):
-    """An API key from the environment, or an administrator who signs in for this run."""
+    """An API key from the environment, or one that an administrator makes for this run by signing in."""
     key = os.environ.get('JELLYFIN_TEST_KEY')
     if key:
         return Client(url, key, name='key'), None
@@ -98,8 +99,25 @@ def get_admin(url):
     print('Sign in as an administrator of', url, '(nothing is stored)')
     admin = sign_in(url, input('Name: '), getpass.getpass('Password: '), 'administrator')
     if not isinstance(admin, Client):
-        sys.exit(f'Signing in failed: {admin}')
-    return admin, lambda: admin.request('POST', '/Sessions/Logout')
+        sys.exit('The name or password is wrong.' if admin.status == 401 else f'Signing in failed: {admin}')
+    if not admin.ask('GET', '/Users/Me')['Policy']['IsAdministrator']:
+        admin.request('POST', '/Sessions/Logout')
+        sys.exit('This account is not an administrator. Sign in with one, or turn on "Allow this user to manage the server" for it in the dashboard, under Users.')
+    # Administrators can be kept out of some libraries. A key is not, so it is the same for all of them.
+    name = world.PREFIX + secrets.token_hex(6)
+    key = None
+
+    def sign_out():
+        if key:
+            admin.ask('DELETE', '/Auth/Keys/' + key)
+        admin.request('POST', '/Sessions/Logout')
+    try:
+        admin.ask('POST', '/Auth/Keys', query={'app': name})
+        key = next(k['AccessToken'] for k in admin.ask('GET', '/Auth/Keys')['Items'] if k['AppName'] == name)
+    except (AssertionError, StopIteration) as e:
+        sign_out()
+        sys.exit(f'This needs an administrator: {e}')
+    return Client(url, key, name='key'), sign_out
 
 
 def compare(before, after):

@@ -24,7 +24,7 @@ python tests/live/run.py --show-browser      watch the browser
 python tests/live/run.py --help              other addresses and folders
 ```
 
-It asks for the name and password of an administrator and signs out at the end. To run it without questions, make an API key in the dashboard and put it in the environment variable `JELLYFIN_TEST_KEY`. Never commit the key.
+It asks for the name and password of an administrator, any will do, also one who can't open every library. With that it makes an API key for this run, and deletes the key and signs out at the end. To run it without questions, make an API key in the dashboard and put it in the environment variable `JELLYFIN_TEST_KEY`. Never commit the key.
 
 It ends with `0 failed`, or with a list of what failed. `NOT TESTED` lines say what was skipped and why. The same text is in `last-run.txt` next to `run.py`, which has names of your libraries and is not committed.
 

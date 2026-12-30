@@ -218,6 +218,10 @@ def remove_leftovers(admin, work, uploads, problems, is_mine, library_ids=None):
         for name in os.listdir(uploads):
             if name.startswith(PREFIX) and is_mine(name):
                 attempt(lambda: remove_tree(os.path.join(uploads, name)))
+    if library_ids is None:
+        for key in admin.ask('GET', '/Auth/Keys')['Items']:
+            if (key.get('AppName') or '').startswith(PREFIX) and key['AccessToken'] != admin.token:
+                attempt(lambda: admin.ask('DELETE', '/Auth/Keys/' + key['AccessToken']))
     media = os.path.join(work, PREFIX + 'media')
     for library in admin.ask('GET', '/Library/VirtualFolders'):
         if not library['Name'].startswith(PREFIX) or library_ids is not None and library['ItemId'] not in library_ids:
