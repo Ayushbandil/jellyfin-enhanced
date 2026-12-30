@@ -22,7 +22,8 @@
 
     // Browsers can hold back downloads that start without a tap
     function showDone(message) {
-        text.textContent = message + ' You can go back to the app. If files are missing in Downloads, tap the button.';
+        const hint = isZip || ids.length === 1 ? '' : ' If the browser asks to download multiple files, choose Allow. It asks only once.';
+        text.textContent = message + hint + ' Then you can go back to the app.';
         again.hidden = false;
     }
 
@@ -48,7 +49,7 @@
             return;
         }
 
-        text.textContent = 'Starting download ' + (index + 1) + ' of ' + ids.length + '. If the browser asks, allow several downloads.';
+        text.textContent = 'Starting download ' + (index + 1) + ' of ' + ids.length + '.';
         const link = document.createElement('a');
         link.href = '../../Items/' + ids[index] + '/Download' + query;
         link.download = '';
