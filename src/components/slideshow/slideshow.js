@@ -527,12 +527,16 @@ export default function (options) {
         }
     }
 
-    /** Gets the video ready that comes next in the direction of the last change. */
+    /** Gets the videos ready that are close to the current slide, first those in the direction of the last change. */
     function prepareNext() {
         if (!galleryVideo || !swiperInstance || swiperInstance.destroyed) return;
 
-        const next = currentOptions.items[swiperInstance.activeIndex + direction];
-        galleryVideo.prepareNext(isVideo(next) ? next : null, direction > 0 && (isRunning || isAutoNextEnabled()));
+        const { items } = currentOptions;
+        const { activeIndex } = swiperInstance;
+        // The next two for quick swipes, and the one before for swiping back
+        const nearby = [1, 2, -1].map(step => items[activeIndex + step * direction]).filter(isVideo);
+        const isNextNeeded = direction > 0 && isVideo(items[activeIndex + 1]) && (isRunning || isAutoNextEnabled());
+        galleryVideo.prepareNext(nearby, isNextNeeded);
     }
 
     /** Starts the video of the current slide, or stops the last one if this slide is a photo. */

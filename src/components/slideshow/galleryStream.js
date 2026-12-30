@@ -16,8 +16,8 @@ const TICKS_PER_SECOND = 10000000;
 /** Videos that stopped this close to the end start from the beginning. */
 const END_MARGIN = 2;
 
-/** Enough to play until the server has converted more. */
-const PREPARED_PARTS = 2;
+/** This many seconds are enough to play until the server has converted more. */
+const PREPARED_SECONDS = 6;
 
 /** Gets the position in seconds where a video starts. */
 export function getSavedPosition(item) {
@@ -80,86 +80,99 @@ export function stopEncoding(playSessionId, item) {
  * Reads the parts of a playlist.
  * @param {string} playlist The playlist.
  * @param {string} url Its address.
- * @param {number} time The position in seconds.
- * @param {number} count How many parts are wanted.
- * @returns {string[]} The addresses of the parts from the position on.
+ * @param {number} from The position in seconds.
+ * @param {number} to The end of what is wanted, in seconds.
+ * @returns {{urls: string[], end: number}} The addresses of the parts between the positions, and where they end.
  */
-export function getPartUrls(playlist, url, time, count) {
+export function getParts(playlist, url, from, to) {
     const urls = [];
-    let end = 0;
+    let position = 0;
     let length = 0;
     for (const line of playlist.split(/\r?\n/)) {
         if (line.startsWith('#EXTINF:')) {
             length = parseFloat(line.slice(8)) || 0;
         } else if (line && !line.startsWith('#')) {
-            end += length;
-            if (end > time && urls.length < count) urls.push(new URL(line, url).href);
+            if (position >= to) break;
+            position += length;
+            if (position > from) urls.push(new URL(line, url).href);
         }
     }
-    return urls;
+    return { urls, end: position };
 }
 
-let prepared;
-
 /** Loads the beginning of a converted video, which makes the server convert it. */
-async function loadBeginning(source, startTime, files, signal) {
-    const load = (url, type) => {
-        const file = fetch(url, { signal }).then(response => {
+async function loadBeginning(url, preparation) {
+    const { files, startTime, abortController: { signal } } = preparation;
+    const load = (address, type) => {
+        const file = fetch(address, { signal }).then(response => {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             return response[type]();
         });
         // Whoever uses the file handles the error, and the other files can still be used
         file.catch(() => { /* handled by the user of the file */ });
-        files.set(url, file);
+        files.set(address, file);
         return file;
     };
 
-    const master = await load(source.url, 'text');
+    const master = await load(url, 'text');
     const path = master.split(/\r?\n/).find(line => line && !line.startsWith('#'));
     if (!path) return;
 
-    const listUrl = new URL(path, source.url).href;
-    const parts = getPartUrls(await load(listUrl, 'text'), listUrl, startTime, PREPARED_PARTS);
-    for (const url of parts) {
+    const listUrl = new URL(path, url).href;
+    const { urls, end } = getParts(await load(listUrl, 'text'), listUrl, startTime, startTime + PREPARED_SECONDS);
+    for (const partUrl of urls) {
         // One after the other, because the server converts them in this order
-        await load(url, 'arrayBuffer');
+        await load(partUrl, 'arrayBuffer');
     }
+    preparation.endTime = end;
 }
 
-/**
- * Gets a video ready, so that it starts at once.
- * @param {object} item The video. Nothing is prepared without one.
- * @param {string} quality The quality.
- */
-export function prepare(item, quality) {
-    if (prepared?.item.Id === item?.Id && prepared?.quality === quality) return;
-    cancelPreparation();
-    if (!item) return;
+/** The videos that are ready or get ready, by the id of the item. */
+const preparations = new Map();
+/** What to get ready, the most important first. */
+let wanted = { items: [], quality: null };
 
-    /* eslint-disable-next-line compat/compat */
-    const abortController = new AbortController();
-    const files = new Map();
-    const source = getSource(item, quality);
-    prepared = { item, quality, source, files, abortController };
+function startPreparation(item, quality) {
+    const preparation = {
+        item,
+        quality,
+        startTime: getSavedPosition(item),
+        source: getSource(item, quality),
+        files: new Map(),
+        /* eslint-disable-next-line compat/compat */
+        abortController: new AbortController(),
+        isReady: false
+    };
+    const { signal } = preparation.abortController;
+    preparations.set(item.Id, preparation);
 
-    source.then(result => {
-        if (result.useHlsJs && !abortController.signal.aborted) {
-            return loadBeginning(result, getSavedPosition(item), files, abortController.signal).then(() => {
-                // The rest is only converted once someone watches the video
-                if (prepared?.files === files) stopEncoding(result.playSessionId, item);
-            });
+    preparation.source.then(async source => {
+        if (!source.useHlsJs || signal.aborted) return;
+        try {
+            await loadBeginning(source.url, preparation);
+        } finally {
+            // The rest is only converted once someone watches the video
+            if (preparations.get(item.Id) === preparation) stopEncoding(source.playSessionId, item);
         }
     }).catch(err => {
-        if (!abortController.signal.aborted) console.warn('[GalleryVideo] failed to prepare a video', err);
+        if (!signal.aborted) console.warn('[GalleryVideo] failed to prepare a video', err);
+    }).finally(() => {
+        preparation.isReady = true;
+        prepareWanted();
     });
 }
 
-/** Forgets the prepared video. */
-export function cancelPreparation() {
-    if (!prepared) return;
+/** Prepares one video at a time, so that the server still has enough time for the one that plays. */
+function prepareWanted() {
+    if ([ ...preparations.values() ].some(({ isReady }) => !isReady)) return;
+    const item = wanted.items.find(({ Id }) => !preparations.has(Id));
+    if (item) startPreparation(item, wanted.quality);
+}
 
-    const { item, source, abortController } = prepared;
-    prepared = null;
+function forget(preparation) {
+    const { item, source, abortController, isReady } = preparation;
+    preparations.delete(item.Id);
+    if (isReady) return;
     abortController.abort();
     source.then(({ playSessionId, useHlsJs }) => {
         if (useHlsJs) stopEncoding(playSessionId, item);
@@ -167,22 +180,73 @@ export function cancelPreparation() {
 }
 
 /**
+ * Gets videos ready, so that they start at once. All others are forgotten.
+ * @param {object[]} items The videos, the most important first.
+ * @param {string} quality The quality.
+ */
+export function prepare(items, quality) {
+    wanted = { items, quality };
+    for (const preparation of preparations.values()) {
+        if (preparation.quality !== quality || !items.some(({ Id }) => Id === preparation.item.Id)) forget(preparation);
+    }
+    prepareWanted();
+}
+
+/** Leaves the server to the video that plays. What is ready stays. */
+export function pausePreparation() {
+    wanted = { items: [], quality: null };
+    for (const preparation of preparations.values()) {
+        if (!preparation.isReady) forget(preparation);
+    }
+}
+
+/** Forgets all prepared videos. */
+export function cancelPreparation() {
+    pausePreparation();
+    preparations.clear();
+}
+
+/**
  * Gets the stream of a video, and the files of it that are already there.
- * @returns {Promise<{source: object, files: Map<string, Promise>}>}
+ * @returns {Promise<{source: object, files: Map<string, Promise>, startTime?: number, endTime?: number}>}
  */
 export async function takeSource(item, quality) {
-    if (prepared?.item.Id === item.Id && prepared.quality === quality) {
-        const { source, files } = prepared;
-        prepared = null;
+    const preparation = preparations.get(item.Id);
+    const isUsable = preparation?.quality === quality;
+    if (isUsable) preparations.delete(item.Id);
+    pausePreparation();
+
+    if (isUsable) {
         try {
-            return { source: await source, files };
+            await preparation.source;
+            return preparation;
         } catch (err) {
             console.warn('[GalleryVideo] the prepared video can not be used', err);
         }
-    } else {
-        cancelPreparation();
     }
-    return { source: await getSource(item, quality), files: new Map() };
+    return { source: getSource(item, quality), files: new Map() };
+}
+
+/**
+ * Stops loading the beginning of a video when someone jumps away from it. The server converts one place of a video
+ * at a time, so it would keep going back to the beginning.
+ * @param {object} preparation What takeSource returned.
+ * @param {number} time The position in seconds that someone jumped to.
+ */
+export function leaveBeginning({ isReady, startTime, abortController }, time) {
+    if (!isReady && (time < startTime - 1 || time > startTime + PREPARED_SECONDS)) abortController?.abort();
+}
+
+/**
+ * Takes back what takeSource returned. The beginning of a video that was only watched for a moment is kept,
+ * so that swiping back is fast too.
+ * @param {object} preparation What takeSource returned.
+ * @param {number} time The position in seconds where the video continues.
+ */
+export function returnSource(preparation, time) {
+    const { item, files, isReady, startTime, endTime } = preparation;
+    if (!isReady) preparation.abortController?.abort();
+    if (isReady && files.size && time >= startTime && endTime - time >= PREPARED_SECONDS / 2) preparations.set(item.Id, preparation);
 }
 
 /**
@@ -201,7 +265,6 @@ export function createLoader(Loader, files) {
                 return;
             }
 
-            files.delete(context.url);
             this.context = context;
             const start = performance.now();
             file.then(data => {

@@ -76,6 +76,8 @@ export function getQualityProfile(profile, quality) {
                 Protocol: 'hls',
                 MaxAudioChannels: '2',
                 MinSegments: '1',
+                // The server hands out whole parts, so short ones start sooner
+                SegmentLength: 1,
                 BreakOnNonKeyFrames: false
             }
         ]

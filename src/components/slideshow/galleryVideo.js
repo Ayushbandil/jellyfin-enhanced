@@ -6,7 +6,7 @@ import { ServerConnections } from 'lib/jellyfin-apiclient';
 import appSettings from 'scripts/settings/appSettings';
 
 import { Quality, StallMonitor } from './galleryQuality';
-import { cancelPreparation, createLoader, getSavedPosition, prepare, stopEncoding, takeSource } from './galleryStream';
+import { cancelPreparation, createLoader, getSavedPosition, leaveBeginning, pausePreparation, prepare, returnSource, stopEncoding, takeSource } from './galleryStream';
 
 const TICKS_PER_SECOND = 10000000;
 
@@ -95,7 +95,7 @@ function isDataLimited() {
 
 /** Starts loading a video before the gallery is open. */
 export function prepareVideo(item) {
-    prepare(item, getActiveQuality());
+    prepare([ item ], getActiveQuality());
 }
 
 /** Checks if the item can be opened by a player outside of Jellyfin, which only the Android app offers. */
@@ -138,7 +138,10 @@ export default class GalleryVideo {
                 this.loading = false;
                 this.onChange();
             },
-            seeking: () => this.stalls.cancel(),
+            seeking: () => {
+                this.stalls.cancel();
+                if (this.preparation) leaveBeginning(this.preparation, this.element.currentTime);
+            },
             pause: () => {
                 this.stalls.cancel();
                 this.#reportProgress();
@@ -201,19 +204,21 @@ export default class GalleryVideo {
         container.appendChild(this.element);
         this.shownStill = still;
         // Taken first, because the change below may already ask for the next video
-        const preparation = takeSource(item, getActiveQuality());
+        const taking = takeSource(item, getActiveQuality());
         this.onChange();
 
         try {
-            const { source, files } = await preparation;
+            const preparation = await taking;
+            const source = await preparation.source;
             if (request !== this.request) {
                 stopEncoding(source.playSessionId, item);
                 return;
             }
 
             this.source = source;
+            this.preparation = preparation;
             if (source.useHlsJs) {
-                await this.#attachHls(source.url, files, request);
+                await this.#attachHls(source.url, preparation.files, request);
                 if (request !== this.request) return;
             } else {
                 this.element.src = source.url;
@@ -275,6 +280,7 @@ export default class GalleryVideo {
         if (!this.item) return;
 
         this.#remember();
+        if (this.preparation) returnSource(this.preparation, this.failed ? Infinity : getSavedPosition(this.item));
         this.#unload();
         this.item = null;
         this.element.remove();
@@ -283,18 +289,17 @@ export default class GalleryVideo {
     }
 
     /**
-     * Gets the next video ready while the current one plays well, or while a photo is shown.
-     * @param {object} [item] The next video, if there is one.
-     * @param {boolean} isNeeded Whether it follows by itself.
+     * Gets other videos ready while the current one plays well, or while a photo is shown.
+     * @param {object[]} items The videos, the most important first.
+     * @param {boolean} isNeeded Whether the first one follows by itself.
      */
-    prepareNext(item, isNeeded) {
-        if (!item) {
-            cancelPreparation();
+    prepareNext(items, isNeeded) {
+        if (this.item && !this.#hasTimeForNext(isNeeded)) {
+            if (this.started && this.loading) pausePreparation();
             return;
         }
-        if (this.item && !this.#hasTimeForNext(isNeeded)) return;
         if (!this.item && isDataLimited()) return;
-        prepareVideo(item);
+        prepare(isDataLimited() ? items.slice(0, 1) : items, getActiveQuality());
     }
 
     #hasTimeForNext(isNeeded) {
@@ -358,6 +363,7 @@ export default class GalleryVideo {
         this.#reportStop();
         stopEncoding(this.source?.playSessionId, this.item);
         this.source = null;
+        this.preparation = null;
 
         this.hls?.destroy();
         this.hls = null;
@@ -380,6 +386,8 @@ export default class GalleryVideo {
         const now = performance.now();
         const isStartTooLong = !this.started && this.loading && now - this.openedAt >= MAX_START_TIME;
         if (isStartTooLong || this.stalls.isTooLong(now)) this.#lowerQuality();
+        // The beginning is not needed any more
+        if (this.preparation?.endTime < this.currentTime) this.preparation.files.clear();
     }
 
     /** Continues with less data, if the quality was not chosen. */
