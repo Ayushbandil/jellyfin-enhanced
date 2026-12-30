@@ -26,7 +26,7 @@ using Plan = Emby.Server.Implementations.Memories.MemoryUserData.Plan;
 namespace Emby.Server.Implementations.Memories;
 
 /// <inheritdoc />
-public sealed class MemoryService : IMemoryService
+public sealed partial class MemoryService : IMemoryService
 {
     private const int DaysAhead = 7;
     private const int DaysKept = 60;
@@ -195,9 +195,11 @@ public sealed class MemoryService : IMemoryService
                 var data = Load(userId);
                 var old = data.Days.Keys.Where(d => string.CompareOrdinal(d, oldest) < 0).ToList();
                 old.ForEach(d => data.Days.Remove(d));
+                var oldGames = data.Games.Keys.Where(d => string.CompareOrdinal(d, oldest) < 0).ToList();
+                oldGames.ForEach(d => data.Games.Remove(d));
 
                 // Hidden photos stay in the list even if the file is gone, because its drive may only be unplugged
-                if (old.Count > 0)
+                if (old.Count + oldGames.Count > 0)
                 {
                     Save(userId, data);
                 }

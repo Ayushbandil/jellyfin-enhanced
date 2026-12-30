@@ -100,6 +100,57 @@ public class MemoriesController : BaseJellyfinApiController
         return NoContent();
     }
 
+    /// <summary>Gets the guessing game.</summary>
+    /// <param name="extra">Whether to get the round for practice, not the one of today.</param>
+    /// <response code="200">Round returned.</response>
+    /// <returns>The round.</returns>
+    [HttpGet("Game")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult<MemoryGameDto> GetMemoryGame([FromQuery] bool extra = false)
+        => _memories.GetGame(GetCurrentUser(), extra, false);
+
+    /// <summary>Starts another round for practice.</summary>
+    /// <response code="200">Round returned.</response>
+    /// <returns>The round.</returns>
+    [HttpPost("Game")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult<MemoryGameDto> StartMemoryGame()
+        => _memories.GetGame(GetCurrentUser(), true, true);
+
+    /// <summary>Answers a question. Only the first answer counts.</summary>
+    /// <param name="number">The number of the question, from 0.</param>
+    /// <param name="guess">The guess.</param>
+    /// <param name="extra">Whether this is the round for practice.</param>
+    /// <response code="200">Round returned.</response>
+    /// <response code="400">There is no such question or answer.</response>
+    /// <returns>The round.</returns>
+    [HttpPost("Game/{number}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult<MemoryGameDto> GuessMemory([FromRoute, Required] int number, [FromBody, Required] MemoryGuessDto guess, [FromQuery] bool extra = false)
+        => _memories.Guess(GetCurrentUser(), extra, number, guess) is { } game ? game : BadRequest();
+
+    /// <summary>Gets the photo of a question, without its name or date.</summary>
+    /// <param name="number">The number of the question, from 0.</param>
+    /// <param name="extra">Whether this is the round for practice.</param>
+    /// <response code="200">Picture returned.</response>
+    /// <response code="404">There is no such picture for this user.</response>
+    /// <returns>The picture.</returns>
+    [HttpGet("Game/{number}/Photo")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> GetMemoryGamePhoto([FromRoute, Required] int number, [FromQuery] bool extra = false)
+    {
+        if (_memories.GetGamePhotoOptions(GetCurrentUser(), extra, number) is not { } options)
+        {
+            return NotFound();
+        }
+
+        var (path, mimeType, _) = await _imageProcessor.ProcessImage(options).ConfigureAwait(false);
+        Response.Headers.CacheControl = "no-store";
+        return File(await System.IO.File.ReadAllBytesAsync(path, HttpContext.RequestAborted).ConfigureAwait(false), mimeType ?? "image/jpeg");
+    }
+
     private User GetCurrentUser()
         => _userManager.GetUserById(User.GetUserId()) ?? throw new ResourceNotFoundException();
 }

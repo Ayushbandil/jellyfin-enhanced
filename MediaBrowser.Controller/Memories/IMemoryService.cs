@@ -53,4 +53,26 @@ public interface IMemoryService
     /// <param name="type">The type.</param>
     /// <param name="key">The key.</param>
     void Unhide(User user, string type, string key);
+
+    /// <summary>Gets the guessing game.</summary>
+    /// <param name="user">The user.</param>
+    /// <param name="isExtra">Whether to get the round for practice, not the one of today.</param>
+    /// <param name="isNew">Whether to start another round for practice.</param>
+    /// <returns>The round.</returns>
+    MemoryGameDto GetGame(User user, bool isExtra, bool isNew);
+
+    /// <summary>Answers a question. Only the first answer counts.</summary>
+    /// <param name="user">The user.</param>
+    /// <param name="isExtra">Whether this is the round for practice.</param>
+    /// <param name="number">The number of the question, from 0.</param>
+    /// <param name="guess">The guess.</param>
+    /// <returns>The round, or null if there is no such question or the guess makes no sense.</returns>
+    MemoryGameDto? Guess(User user, bool isExtra, int number, MemoryGuessDto guess);
+
+    /// <summary>Gets how the photo of a question is made.</summary>
+    /// <param name="user">The user.</param>
+    /// <param name="isExtra">Whether this is the round for practice.</param>
+    /// <param name="number">The number of the question, from 0.</param>
+    /// <returns>The options, or null if there is no such photo for this user.</returns>
+    ImageProcessingOptions? GetGamePhotoOptions(User user, bool isExtra, int number);
 }
