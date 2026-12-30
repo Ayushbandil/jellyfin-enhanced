@@ -122,6 +122,31 @@ public sealed class UploadOverlayTests : IDisposable
     }
 
     [Fact]
+    public void GetWaitingFiles_FindsNestedFilesOfOneOrAllUsers()
+    {
+        Assert.Empty(UploadOverlay.GetWaitingFiles());
+
+        var folder = GetUploadFolder(_library, _library);
+        Put(Path.Combine(folder, "a.jpg"), "a");
+        Put(Path.Combine(folder, "Trip", "b.jpg"), "b");
+        Put(Path.Combine(folder, ".hidden.jpg"), "c");
+        Put(Path.Combine(UploadOverlay.GetUploadFolder(_library, [_library], Guid.NewGuid(), "sam"), "d.jpg"), "d");
+
+        Assert.Equal(["a.jpg", "b.jpg", "d.jpg"], UploadOverlay.GetWaitingFiles().Select(f => f.Name).Order());
+        Assert.Equal(["a.jpg", "b.jpg"], UploadOverlay.GetWaitingFiles(Path.Combine(_uploads, "ash")).Select(f => f.Name).Order());
+    }
+
+    [Fact]
+    public void GetWaitingFiles_UploadsMissingOrOff()
+    {
+        Directory.Delete(_uploads, true);
+        Assert.Throws<UploadsUnavailableException>(() => UploadOverlay.GetWaitingFiles());
+
+        UploadOverlay.Configure(null, _state);
+        Assert.Empty(UploadOverlay.GetWaitingFiles());
+    }
+
+    [Fact]
     public void GetFreeName_Taken_AddsNumber()
     {
         Put(Path.Combine(_library, "a.jpg"), "a");
