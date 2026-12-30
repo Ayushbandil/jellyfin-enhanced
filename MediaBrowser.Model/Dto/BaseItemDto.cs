@@ -142,6 +142,11 @@ namespace MediaBrowser.Model.Dto
         public string UnsyncedUploader { get; set; }
 
         /// <summary>
+        /// Gets or sets how many uploads in this folder and the folders below it are not in the library folder yet.
+        /// </summary>
+        public int? UnsyncedCount { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether browsers can't show the original photo, so that they need a converted image.
         /// </summary>
         public bool? NeedsPreview { get; set; }

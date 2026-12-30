@@ -12,11 +12,13 @@ using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
 using MediaBrowser.Controller.Configuration;
+using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Activity;
+using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -285,6 +287,67 @@ public sealed class UploadService : IDisposable
         }
     }
 
+    /// <summary>Gets the uploads that wait to be moved into the library.</summary>
+    /// <param name="userId">The user. Administrators get the uploads of everyone, for the libraries they can open.</param>
+    /// <returns>The uploads.</returns>
+    public WaitingUploadsDto GetWaiting(Guid userId)
+    {
+        var user = userId.Equals(Guid.Empty) ? null : _userManager.GetUserById(userId);
+        var isAdministrator = user?.HasPermission(PermissionKind.IsAdministrator) == true;
+        if (user is null || (!isAdministrator && !user.HasPermission(PermissionKind.EnableContentUploading)))
+        {
+            throw new UploadException(StatusCodes.Status403Forbidden, "NotAllowed", "You are not allowed to upload");
+        }
+
+        try
+        {
+            var own = UploadOverlay.GetUserFolder(userId);
+            if (UploadOverlay.Base is null || (!isAdministrator && (own is null || !Directory.Exists(own))))
+            {
+                return new([], 0);
+            }
+
+            var items = _libraryManager.GetItemList(new InternalItemsQuery(user) { IsUnsynced = true, Recursive = true, DtoOptions = new DtoOptions(true) })
+                .DistinctBy(i => i.Path, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(i => i.Path, StringComparer.OrdinalIgnoreCase);
+            var otherFiles = 0;
+            var folders = new List<WaitingFolderDto>();
+            foreach (var group in UploadOverlay.GetWaitingFiles(isAdministrator ? null : own).GroupBy(f => UploadOverlay.ToLibraryPath(f.DirectoryName!), StringComparer.OrdinalIgnoreCase))
+            {
+                var files = group.OrderByDescending(f => f.CreationTimeUtc).ToArray();
+
+                // Jellyfin doesn't list a new folder before the next scan
+                var folder = _libraryManager.FindByPath(group.Key, true);
+                var library = GetLibraryName(user, group.Key);
+                if (files.All(f => !items.ContainsKey(f.FullName)) && folder?.IsVisibleStandalone(user) != true && (folder is not null || library is null))
+                {
+                    otherFiles += files.Length;
+                    continue;
+                }
+
+                folders.Add(new(
+                    folder?.Id,
+                    Path.GetFileName(group.Key),
+                    library,
+                    isAdministrator ? group.Key : null,
+                    !Directory.Exists(group.Key),
+                    isAdministrator ? files.Select(f => f.DirectoryName!).Distinct().Order(StringComparer.Ordinal).Select(d => new WaitingSourceDto(UploadOverlay.GetUploader(d)!, d)).ToArray() : [],
+                    files.Select(f =>
+                    {
+                        var item = items.GetValueOrDefault(f.FullName);
+                        return new WaitingFileDto(item?.Id, f.Name, UploadOverlay.GetUploader(f.FullName)!, f.Length, f.CreationTimeUtc, item?.GetBaseItemKind().ToString(), item?.MediaType.ToString(), item?.HasImage(ImageType.Primary) == true);
+                    }).ToArray()));
+            }
+
+            return new(folders.OrderByDescending(f => f.Files[0].Uploaded).ToArray(), isAdministrator ? otherFiles : 0);
+        }
+        catch (Exception ex) when (ex is UploadsUnavailableException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Unable to list the waiting uploads");
+            throw new UploadException(StatusCodes.Status503ServiceUnavailable, "Unavailable", "The uploads folder is not available");
+        }
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -454,6 +517,15 @@ public sealed class UploadService : IDisposable
         _folderPaths[folderId] = folder.Path;
         return (user, folder);
     }
+
+    // The closest library that the user can open, because a library can be inside another one
+    private string? GetLibraryName(User user, string path)
+        => _libraryManager.GetUserRootFolder().GetChildren(user, true).OfType<CollectionFolder>()
+            .SelectMany(l => l.PhysicalLocations.Select(p => (l.Name, Path: Path.TrimEndingDirectorySeparator(p))))
+            .Where(l => UploadOverlay.IsSameOrUnder(path, l.Path))
+            .OrderByDescending(l => l.Path.Length)
+            .Select(l => l.Name)
+            .FirstOrDefault();
 
     private string[] GetLibraryLocations()
         => _libraryManager.GetVirtualFolders().SelectMany(f => f.Locations).Select(Path.TrimEndingDirectorySeparator).ToArray();

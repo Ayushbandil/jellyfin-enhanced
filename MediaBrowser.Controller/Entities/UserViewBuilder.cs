@@ -573,6 +573,11 @@ namespace MediaBrowser.Controller.Entities
                 return false;
             }
 
+            if (query.IsUnsynced.HasValue && query.IsUnsynced.Value != UploadOverlay.IsUpload(item.Path))
+            {
+                return false;
+            }
+
             UserItemData userData = null;
 
             if (query.IsLiked.HasValue)

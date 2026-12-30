@@ -17,6 +17,7 @@ using Jellyfin.Database.Implementations.MatchCriteria;
 using Jellyfin.Extensions;
 using Jellyfin.Server.Implementations.Extensions;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
 using Microsoft.EntityFrameworkCore;
 using BaseItemEntity = Jellyfin.Database.Implementations.Entities.BaseItemEntity;
@@ -198,6 +199,23 @@ public sealed partial class BaseItemRepository
         if (filter.IsLocked.HasValue)
         {
             baseQuery = baseQuery.Where(e => e.IsLocked == filter.IsLocked);
+        }
+
+        if (filter.IsUnsynced.HasValue)
+        {
+            var uploads = UploadOverlay.Base is null ? null : GetPathToSave(UploadOverlay.Base + System.IO.Path.DirectorySeparatorChar);
+            if (uploads is null)
+            {
+                baseQuery = filter.IsUnsynced.Value ? baseQuery.Where(e => false) : baseQuery;
+            }
+            else if (filter.IsUnsynced.Value)
+            {
+                baseQuery = baseQuery.Where(e => e.Path != null && e.Path.StartsWith(uploads));
+            }
+            else
+            {
+                baseQuery = baseQuery.Where(e => e.Path == null || !e.Path.StartsWith(uploads));
+            }
         }
 
         var tags = filter.Tags.ToList();

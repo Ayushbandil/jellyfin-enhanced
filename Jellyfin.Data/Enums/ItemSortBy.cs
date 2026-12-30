@@ -154,4 +154,9 @@ public enum ItemSortBy
     /// The index number.
     /// </summary>
     IndexNumber = 29,
+
+    /// <summary>
+    /// Uploads that are not in the library folder yet come first, the newest upload at the top. The sort order has no effect on this.
+    /// </summary>
+    Unsynced = 30,
 }

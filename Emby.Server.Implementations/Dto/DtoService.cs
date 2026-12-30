@@ -303,6 +303,8 @@ namespace Emby.Server.Implementations.Dto
                 returnItems[index] = dto;
             }
 
+            SetUnsyncedCounts(accessibleItems, returnItems, user);
+
             if (programTuples is not null)
             {
                 LivetvManager.AddInfoToProgramDto(programTuples, options.Fields, user).GetAwaiter().GetResult();
@@ -333,7 +335,58 @@ namespace Emby.Server.Implementations.Dto
                 SetItemByNameInfo(dto, user);
             }
 
+            SetUnsyncedCounts([item], [dto], user);
+
             return dto;
+        }
+
+        // Tells for every folder how many uploads wait in it or below it
+        private void SetUnsyncedCounts(IReadOnlyList<BaseItem> items, IReadOnlyList<BaseItemDto> dtos, User? user)
+        {
+            if (user is null || UploadOverlay.Base is null)
+            {
+                return;
+            }
+
+            try
+            {
+                string[]? uploads = null;
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (items[i] is not Folder folder || folder is IItemByName)
+                    {
+                        continue;
+                    }
+
+                    // Most folders have no uploads, and their files tell that without a query
+                    var paths = GetChildCountSourceIds(folder, user)
+                        .Select(id => id.Equals(folder.Id) ? folder.Path : _libraryManager.GetItemById(id)?.Path)
+                        .Where(p => !string.IsNullOrEmpty(p) && UploadOverlay.HasUploads(p))
+                        .Select(p => Path.TrimEndingDirectorySeparator(p!))
+                        .ToArray();
+                    if (paths.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    uploads ??= _libraryManager.GetItemList(new InternalItemsQuery(user)
+                    {
+                        IsUnsynced = true,
+                        Recursive = true,
+                        DtoOptions = new DtoOptions(false)
+                    }).Select(u => UploadOverlay.ToLibraryPath(u.Path)).ToArray();
+                    var count = uploads.Count(u => paths.Any(p => UploadOverlay.IsSameOrUnder(u, p)));
+                    if (count > 0)
+                    {
+                        dtos[i].UnsyncedCount = count;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is UploadsUnavailableException or IOException or UnauthorizedAccessException)
+            {
+                // The folders are still worth showing
+                _logger.LogWarning(ex, "Unable to count the waiting uploads");
+            }
         }
 
         private BaseItemDto GetBaseItemDtoInternal(

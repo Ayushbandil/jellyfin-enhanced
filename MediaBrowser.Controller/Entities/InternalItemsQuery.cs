@@ -182,6 +182,11 @@ namespace MediaBrowser.Controller.Entities
 
         public bool? IsFavorite { get; set; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether to include only uploads that are not in the library folder yet, or only other items.
+        /// </summary>
+        public bool? IsUnsynced { get; set; }
+
         public bool? IsFavoriteOrLiked { get; set; }
 
         public bool? IsLiked { get; set; }
@@ -621,6 +626,9 @@ namespace MediaBrowser.Controller.Entities
                         break;
                     case ItemFilter.IsFavoriteOrLikes:
                         IsFavoriteOrLiked = true;
+                        break;
+                    case ItemFilter.IsUnsynced:
+                        IsUnsynced = true;
                         break;
                 }
             }

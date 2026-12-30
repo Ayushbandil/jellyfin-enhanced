@@ -34,6 +34,14 @@ public class UploadsController : BaseJellyfinApiController, IActionFilter
     public ActionResult<UploadFolderDto> GetUploadFolder([FromRoute, Required] Guid folderId)
         => _uploads.GetFolderInfo(User.GetUserId(), folderId);
 
+    /// <summary>Gets the uploads that wait to be moved into the library. Administrators get those of all users.</summary>
+    /// <response code="200">Uploads returned.</response>
+    /// <returns>The uploads.</returns>
+    [HttpGet("Waiting")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult<WaitingUploadsDto> GetWaitingUploads()
+        => _uploads.GetWaiting(User.GetUserId());
+
     /// <summary>Lists finished uploads in the library right away.</summary>
     /// <param name="folderId">The library folder.</param>
     /// <response code="204">The folder is up to date.</response>

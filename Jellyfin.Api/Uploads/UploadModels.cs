@@ -41,3 +41,34 @@ public record UploadFolderDto(bool CanUpload, long UsedBytes, long LimitBytes, l
 /// <param name="Size">The size in bytes.</param>
 /// <param name="LastModified">When the file was changed.</param>
 public record PendingUpload(Guid Id, Guid UserId, Guid FolderId, string Name, long Size, long LastModified);
+
+/// <summary>The uploads that wait to be moved into the library.</summary>
+/// <param name="Folders">The library folders that they are for, the one with the newest upload first.</param>
+/// <param name="OtherFiles">How many files wait in libraries that this administrator can't open.</param>
+public record WaitingUploadsDto(IReadOnlyList<WaitingFolderDto> Folders, int OtherFiles);
+
+/// <summary>A library folder with waiting uploads.</summary>
+/// <param name="Id">The library folder, if Jellyfin has it.</param>
+/// <param name="Name">The name of the folder.</param>
+/// <param name="Library">The name of its library.</param>
+/// <param name="Path">Where the files belong. Only administrators see this.</param>
+/// <param name="IsNew">Whether the folder doesn't exist in the library yet.</param>
+/// <param name="Sources">Where the files are now, for each uploader. Only administrators see this.</param>
+/// <param name="Files">The files, the newest upload first.</param>
+public record WaitingFolderDto(Guid? Id, string Name, string? Library, string? Path, bool IsNew, IReadOnlyList<WaitingSourceDto> Sources, IReadOnlyList<WaitingFileDto> Files);
+
+/// <summary>A folder in uploads.</summary>
+/// <param name="Uploader">The name of the uploader.</param>
+/// <param name="Path">The folder.</param>
+public record WaitingSourceDto(string Uploader, string Path);
+
+/// <summary>A waiting upload.</summary>
+/// <param name="Id">The item, or null if Jellyfin doesn't list the file.</param>
+/// <param name="Name">The file name.</param>
+/// <param name="Uploader">The name of the uploader.</param>
+/// <param name="Size">The size in bytes.</param>
+/// <param name="Uploaded">When it was uploaded.</param>
+/// <param name="Type">The type of the item.</param>
+/// <param name="MediaType">The media type of the item.</param>
+/// <param name="HasImage">Whether there is a picture of it.</param>
+public record WaitingFileDto(Guid? Id, string Name, string Uploader, long Size, DateTime Uploaded, string? Type, string? MediaType, bool HasImage);

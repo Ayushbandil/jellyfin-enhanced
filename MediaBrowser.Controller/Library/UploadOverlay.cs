@@ -221,6 +221,27 @@ public static class UploadOverlay
     /// <returns>True if there are any.</returns>
     public static bool HasUploads(string libraryPath) => GetMirrors(libraryPath).Any(HasFiles);
 
+    /// <summary>Gets the files that wait to be moved into the library.</summary>
+    /// <param name="uploader">The folder of one user in uploads, or null for all users.</param>
+    /// <returns>The files.</returns>
+    public static IEnumerable<FileInfo> GetWaitingFiles(string? uploader = null)
+    {
+        if (Base is null)
+        {
+            return [];
+        }
+
+        if (!IsAvailable)
+        {
+            throw new UploadsUnavailableException();
+        }
+
+        return new DirectoryInfo(uploader ?? Base).EnumerateDirectories().Where(IsShown).SelectMany(GetFiles);
+
+        static IEnumerable<FileInfo> GetFiles(DirectoryInfo folder)
+            => folder.EnumerateFileSystemInfos().Where(IsShown).SelectMany(i => i is DirectoryInfo d ? GetFiles(d) : [(FileInfo)i]);
+    }
+
     /// <summary>Adds waiting uploads to the listing of a library folder.</summary>
     /// <param name="path">The folder that is listed.</param>
     /// <param name="entries">What is really in it.</param>

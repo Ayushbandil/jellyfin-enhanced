@@ -48,6 +48,11 @@ namespace MediaBrowser.Model.Querying
         /// <summary>
         /// The is favorite or likes.
         /// </summary>
-        IsFavoriteOrLikes = 10
+        IsFavoriteOrLikes = 10,
+
+        /// <summary>
+        /// The item is an upload that is not in the library folder yet.
+        /// </summary>
+        IsUnsynced = 11
     }
 }

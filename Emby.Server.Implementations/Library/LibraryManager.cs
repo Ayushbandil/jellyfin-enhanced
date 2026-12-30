@@ -2049,15 +2049,9 @@ namespace Emby.Server.Implementations.Library
                 AddUserToQuery(query, query.User);
             }
 
-            if (query.EnableTotalRecordCount)
-            {
-                return _itemRepository.GetItems(query);
-            }
-
-            return new QueryResult<BaseItem>(
-                query.StartIndex,
-                null,
-                _itemRepository.GetItemList(query));
+            return query.OrderBy.Any(o => o.OrderBy == ItemSortBy.Unsynced)
+                ? GetItemsUnsyncedFirst(query)
+                : GetItemsFromRepository(query);
         }
 
         private void SetTopParentIdsOrAncestors(InternalItemsQuery query, IReadOnlyCollection<BaseItem> parents)
@@ -2417,9 +2411,15 @@ namespace Emby.Server.Implementations.Library
         /// <inheritdoc />
         public IEnumerable<BaseItem> Sort(IEnumerable<BaseItem> items, User? user, IEnumerable<(ItemSortBy OrderBy, SortOrder SortOrder)> orderBy)
         {
+            var orderings = orderBy.ToArray();
+            if (orderings.Any(o => o.OrderBy == ItemSortBy.Unsynced))
+            {
+                return PutUnsyncedFirst(Sort(items, user, orderings.Where(o => o.OrderBy != ItemSortBy.Unsynced)));
+            }
+
             IOrderedEnumerable<BaseItem>? orderedItems = null;
 
-            foreach (var (name, sortOrder) in orderBy)
+            foreach (var (name, sortOrder) in orderings)
             {
                 var comparer = GetComparer(name, user);
                 if (comparer is null)
@@ -2451,6 +2451,62 @@ namespace Emby.Server.Implementations.Library
 
             return orderedItems ?? items;
         }
+
+        // Photos have the date they were taken as their creation date, so only the file knows when it was uploaded.
+        // Linux doesn't tell .NET when a file was created, there this is when it was last changed.
+        private static BaseItem[] PutUnsyncedFirst(IEnumerable<BaseItem> items)
+        {
+            var groups = items.ToLookup(i => UploadOverlay.IsUpload(i.Path));
+            return groups[true]
+                .Select(i => (Item: i, Uploaded: File.GetCreationTimeUtc(i.Path)))
+                .OrderByDescending(i => i.Uploaded)
+                .Select(i => i.Item)
+                .Concat(groups[false])
+                .ToArray();
+        }
+
+        private QueryResult<BaseItem> GetItemsUnsyncedFirst(InternalItemsQuery query)
+        {
+            query.OrderBy = query.OrderBy.Where(o => o.OrderBy != ItemSortBy.Unsynced).ToArray();
+            if (UploadOverlay.Base is null && query.IsUnsynced != true)
+            {
+                return GetItemsFromRepository(query);
+            }
+
+            var start = query.StartIndex ?? 0;
+            var limit = query.Limit > 0 ? query.Limit : null;
+            var onlyUnsynced = query.IsUnsynced == true;
+            BaseItem[] unsynced = [];
+            if (query.IsUnsynced != false)
+            {
+                query.StartIndex = null;
+                query.Limit = null;
+                query.IsUnsynced = true;
+                unsynced = PutUnsyncedFirst(_itemRepository.GetItemList(query));
+            }
+
+            var page = unsynced.Skip(start).Take(limit ?? int.MaxValue).ToArray();
+            if (onlyUnsynced)
+            {
+                return new QueryResult<BaseItem>(start, unsynced.Length, page);
+            }
+
+            // The page is full, but the total still has to be counted
+            var remaining = limit - page.Length;
+            query.IsUnsynced = false;
+            query.StartIndex = Math.Max(0, start - unsynced.Length);
+            query.Limit = remaining == 0 ? 1 : remaining;
+            var others = GetItemsFromRepository(query);
+            return new QueryResult<BaseItem>(
+                start,
+                others.TotalRecordCount + (query.EnableTotalRecordCount ? unsynced.Length : 0),
+                remaining == 0 ? page : [.. page, .. others.Items]);
+        }
+
+        private QueryResult<BaseItem> GetItemsFromRepository(InternalItemsQuery query)
+            => query.EnableTotalRecordCount
+                ? _itemRepository.GetItems(query)
+                : new QueryResult<BaseItem>(query.StartIndex, null, _itemRepository.GetItemList(query));
 
         /// <summary>
         /// Gets the comparer.
