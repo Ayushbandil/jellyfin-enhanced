@@ -24,6 +24,7 @@ class Everywhere(GalleryTest):
         w = cls.w
         cls.me = w.user('everywhere', ['big', 'small', 'films', 'shows'], EnableContentUploading=True)
         w.user('everywhere-inner', ['small'])
+        cls.filterer = w.user('filterer', ['big'])  # The filter is remembered
         cls.folder, cls.watched = w.id('Gallery'), w.id('Watched')
         cls.videos = [w.id('Gallery/gal ' + n) for n in ('2 short.mp4', '3 first.mp4', '4 second.mp4')]
         cls.photos = [w.id('Gallery/gal ' + n) for n in ('1 photo.jpg', '5 last.jpg')]
@@ -134,6 +135,27 @@ class Everywhere(GalleryTest):
                 names = archive.namelist()
             self.assertEqual((len(names), {os.path.splitext(n)[1] for n in names}), (count, {ending}))
             p.downloads.clear()
+
+    def check_filter(self, p):
+        found, expected = {}, {}
+        for name, tab, kinds in (('library', 0, 'Photo,Video'), ('photos', 1, 'Photo'), ('folders', 2, 'Photo,Video'), ('videos', 3, 'Video')):
+            waiting = len(self.filterer.items(parentId=self.w.libraries['big'], recursive='true', filters='IsUnsynced', mediaTypes=kinds))
+            self.go(p, f"/homevideos?topParentId={self.w.libraries['big']}&collectionType=homevideos&tab={tab}")
+            p.press(on_top('Filter'))
+            p.press(p.page.get_by_role('button', name='Filters', exact=True))
+            p.press(p.page.get_by_label('Unsynced', exact=True))
+            p.page.wait_for_timeout(1500)
+            cards = p.page.locator('.page:not(.hide) .card')
+            expected[name] = (waiting, waiting)
+            found[name] = (cards.count(), p.page.locator('.page:not(.hide) .card:has(.unsyncedIndicator)').count())
+        self.assertGreater(expected['photos'][0], 0)
+        self.assertEqual(found, expected, 'Covers after filtering, and those that are marked as unsynced')
+
+    def test_18_filter(self):
+        """Desktop: the Unsynced filter works on every tab of a library, the one for folders too"""
+        if not self.w.uploads:
+            self.skipTest('Uploads are turned off on this server (UploadsPath)')
+        self.check_filter(self.desktop('filterer'))
 
     def test_15_shows(self):
         """Desktop: shows have the number of their episodes, and keep it with a tick after watching"""
