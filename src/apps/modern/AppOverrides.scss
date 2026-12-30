@@ -44,3 +44,47 @@ $mui-bp-xl: 1536px;
         }
     }
 }
+
+// Docked navigation panel (NAV_PANEL_WIDTH in AppDrawer.tsx)
+$nav-panel-width: 256px;
+
+.navDockableToolbar {
+    padding-left: 8px !important;
+}
+
+// Cards in horizontal rows are sized by the window, so leave out the panel
+@mixin overflow-card-widths($backdrop, $portrait) {
+    .withNavPanel .overflowBackdropCard,
+    .withNavPanel .overflowSmallBackdropCard {
+        width: calc((100vw - #{$nav-panel-width}) * #{$backdrop});
+    }
+
+    .withNavPanel .overflowSquareCard,
+    .withNavPanel .overflowPortraitCard {
+        width: calc((100vw - #{$nav-panel-width}) * #{$portrait});
+    }
+}
+
+@media (min-width: $mui-bp-lg) {
+    @include overflow-card-widths(0.231, 0.155);
+}
+
+@media (min-width: 87.5em) {
+    @include overflow-card-widths(0.231, 0.133);
+}
+
+@media (min-width: 100em) {
+    @include overflow-card-widths(0.187, 0.116);
+}
+
+@media (min-width: 120em) {
+    @include overflow-card-widths(0.187, 0.1041);
+}
+
+@media (min-width: 131.25em) {
+    @include overflow-card-widths(0.187, 0.093);
+}
+
+@media (min-width: 156.25em) {
+    @include overflow-card-widths(0.156, 0.093);
+}

@@ -1,6 +1,3 @@
-import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models/base-item-dto';
-import { BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models/base-item-kind';
-import { CollectionType } from '@jellyfin/sdk/lib/generated-client/models/collection-type';
 import ArrowDropDown from '@mui/icons-material/ArrowDropDown';
 import Favorite from '@mui/icons-material/Favorite';
 import Button from '@mui/material/Button/Button';
@@ -8,16 +5,14 @@ import Icon from '@mui/material/Icon';
 import { Theme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 import LibraryIcon from 'apps/modern/components/LibraryIcon';
 import { MetaView } from 'apps/modern/constants/metaView';
-import { useAncestors } from 'apps/modern/features/libraries/hooks/api/useAncestors';
-import { isDetailsPath, isLibraryPath } from 'apps/modern/features/libraries/utils/path';
+import { useCurrentUserView } from 'apps/modern/hooks/useCurrentUserView';
 import { appRouter } from 'components/router/appRouter';
 import { useUserViews } from 'hooks/api/useUserViews';
 import { useApi } from 'hooks/useApi';
-import useCurrentTab from 'hooks/useCurrentTab';
 import { useWebConfig } from 'hooks/useWebConfig';
 import globalize from 'lib/globalize';
 
@@ -29,38 +24,7 @@ const MAX_USER_VIEWS_XL = 8;
 
 const OVERFLOW_MENU_ID = 'user-view-overflow-menu';
 
-const HOME_PATH = '/home';
-const LIST_PATH = '/list';
-
-const getCurrentUserView = (
-    userViews: BaseItemDto[] | undefined,
-    pathname: string,
-    libraryId: string | null,
-    collectionType: string | null,
-    tab: number
-) => {
-    const isUserViewPath = isDetailsPath(pathname) || isLibraryPath(pathname) || [HOME_PATH, LIST_PATH].includes(pathname);
-    if (!isUserViewPath) return undefined;
-
-    if (collectionType === CollectionType.Livetv) {
-        return userViews?.find(({ CollectionType: type }) => type === CollectionType.Livetv);
-    }
-
-    if (pathname === HOME_PATH && tab === 1) {
-        return MetaView.Favorites;
-    }
-
-    // eslint-disable-next-line sonarjs/different-types-comparison
-    return userViews?.find(({ Id: id }) => id === libraryId);
-};
-
 const UserViewNav = () => {
-    const location = useLocation();
-    const [ searchParams ] = useSearchParams();
-    const itemId = searchParams.get('id') || undefined;
-    const libraryId = searchParams.get('topParentId') || searchParams.get('parentId');
-    const collectionType = searchParams.get('collectionType');
-    const { activeTab } = useCurrentTab();
     const { menuLinks } = useWebConfig();
 
     const isExtraLargeScreen = useMediaQuery((t: Theme) => t.breakpoints.up('xl'));
@@ -81,14 +45,6 @@ const UserViewNav = () => {
         ...(menuLinks || []),
         ...(userViews?.Items || [])
     ], [ menuLinks, userViews ]);
-
-    const {
-        data: ancestors
-    } = useAncestors({ itemId });
-
-    const ancestorLibraryId = useMemo(() => {
-        return ancestors?.find(ancestor => ancestor.Type === BaseItemKind.CollectionFolder)?.Id || null;
-    }, [ ancestors ]);
 
     const primaryNavItems = useMemo(() => {
         // If the number of nav items exceeds the max + 1, we put the excess items in the overflow menu.
@@ -115,9 +71,7 @@ const UserViewNav = () => {
         setOverflowAnchorEl(null);
     }, []);
 
-    const currentUserView = useMemo(() => (
-        getCurrentUserView(userViews?.Items, location.pathname, libraryId || ancestorLibraryId, collectionType, activeTab)
-    ), [ activeTab, collectionType, libraryId, ancestorLibraryId, location.pathname, userViews ]);
+    const currentUserView = useCurrentUserView(userViews?.Items);
 
     if (isPending) return null;
 

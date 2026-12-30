@@ -59,6 +59,8 @@ const AppToolbar: FC<PropsWithChildren<AppToolbarProps>> = ({
                         size='large'
                         color='inherit'
                         aria-label={globalize.translate(isDrawerOpen ? 'MenuClose' : 'MenuOpen')}
+                        aria-expanded={isDrawerOpen}
+                        className='navPanelToggle'
                         onClick={onDrawerButtonClick}
                     >
                         <MenuIcon />

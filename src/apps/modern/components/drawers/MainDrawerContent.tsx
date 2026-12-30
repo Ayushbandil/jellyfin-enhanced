@@ -1,6 +1,7 @@
 import CloudUpload from '@mui/icons-material/CloudUpload';
 import Favorite from '@mui/icons-material/Favorite';
 import Home from '@mui/icons-material/Home';
+import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Icon from '@mui/material/Icon';
 import List from '@mui/material/List';
@@ -9,7 +10,7 @@ import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import ListSubheader from '@mui/material/ListSubheader';
-import React from 'react';
+import React, { type FC } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import ListItemLink from 'components/ListItemLink';
@@ -20,25 +21,54 @@ import { useWebConfig } from 'hooks/useWebConfig';
 import globalize from 'lib/globalize';
 import { canSeeWaitingUploads } from 'utils/unsynced';
 
+import { useCurrentUserView } from '../../hooks/useCurrentUserView';
 import LibraryIcon from '../LibraryIcon';
+import DockedDrawerHeader from './DockedDrawerHeader';
 import DrawerHeaderLink from './DrawerHeaderLink';
 
-const MainDrawerContent = () => {
+/** Long names wrap to a second line before they are cut off. */
+const LONG_NAME_SX = {
+    display: '-webkit-box',
+    WebkitBoxOrient: 'vertical',
+    WebkitLineClamp: 2,
+    overflow: 'hidden',
+    overflowWrap: 'anywhere'
+};
+
+interface MainDrawerContentProps {
+    /** The drawer is docked beside the page. */
+    isDocked?: boolean
+    onClose: () => void
+}
+
+const MainDrawerContent: FC<MainDrawerContentProps> = ({
+    isDocked = false,
+    onClose
+}) => {
     const { user } = useApi();
     const location = useLocation();
     const { data: userViewsData } = useUserViews({ userId: user?.Id });
     const userViews = userViewsData?.Items || [];
+    const currentUserView = useCurrentUserView(userViewsData?.Items);
     const webConfig = useWebConfig();
 
     const isHomeSelected = location.pathname === '/home' && (!location.search || location.search === '?tab=0');
 
     return (
-        <>
+        <Box
+            component='nav'
+            aria-label={globalize.translate('HeaderLibraries')}
+            sx={isDocked ? { '& .MuiListItemText-primary': { fontSize: '0.875rem' } } : undefined}
+        >
+            {isDocked && <DockedDrawerHeader onClose={onClose} />}
+
             {/* MAIN LINKS */}
             <List sx={{ paddingTop: 0 }}>
-                <ListItem disablePadding>
-                    <DrawerHeaderLink />
-                </ListItem>
+                {!isDocked && (
+                    <ListItem disablePadding>
+                        <DrawerHeaderLink />
+                    </ListItem>
+                )}
                 <ListItem disablePadding>
                     <ListItemLink to='/home' selected={isHomeSelected}>
                         <ListItemIcon>
@@ -110,18 +140,24 @@ const MainDrawerContent = () => {
                             <ListItem key={view.Id} disablePadding>
                                 <ListItemLink
                                     to={appRouter.getRouteUrl(view, { context: view.CollectionType }).substring(1)}
+                                    selected={view.Id === currentUserView?.Id}
+                                    aria-current={view.Id === currentUserView?.Id ? 'page' : undefined}
                                 >
                                     <ListItemIcon>
                                         <LibraryIcon item={view} />
                                     </ListItemIcon>
-                                    <ListItemText primary={view.Name} />
+                                    <ListItemText
+                                        primary={view.Name}
+                                        title={view.Name || undefined}
+                                        slotProps={{ primary: { sx: LONG_NAME_SX } }}
+                                    />
                                 </ListItemLink>
                             </ListItem>
                         ))}
                     </List>
                 </>
             )}
-        </>
+        </Box>
     );
 };
 

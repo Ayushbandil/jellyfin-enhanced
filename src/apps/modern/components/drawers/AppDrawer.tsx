@@ -7,6 +7,9 @@ import { LEGACY_USER_ROUTES } from '../../routes/legacyRoutes';
 
 import MainDrawerContent from './MainDrawerContent';
 
+/** The width of the navigation panel when it is docked beside the page. */
+export const NAV_PANEL_WIDTH = 256;
+
 const DRAWERLESS_ROUTES = [
     'video' // video player
 ];
@@ -23,15 +26,18 @@ export const isDrawerPath = (path: string) => (
 
 const AppDrawer: FC<ResponsiveDrawerProps> = ({
     open = false,
+    isDocked = false,
     onClose,
     onOpen
 }) => (
     <ResponsiveDrawer
         open={open}
+        isDocked={isDocked}
+        dockedWidth={NAV_PANEL_WIDTH}
         onClose={onClose}
         onOpen={onOpen}
     >
-        <MainDrawerContent />
+        <MainDrawerContent isDocked={isDocked} onClose={onClose} />
     </ResponsiveDrawer>
 );
 

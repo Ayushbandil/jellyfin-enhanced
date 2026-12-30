@@ -1,7 +1,10 @@
 import Stack from '@mui/material/Stack';
+import type { Theme } from '@mui/material/styles';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import React, { type FC } from 'react';
 import { useLocation } from 'react-router-dom';
 
+import layoutManager from 'components/layoutManager';
 import { appRouter, PUBLIC_PATHS } from 'components/router/appRouter';
 import BaseToolbar from 'components/toolbar/AppToolbar';
 import ServerButton from 'components/toolbar/ServerButton';
@@ -14,15 +17,22 @@ import UserViewNav from './userViews/UserViewNav';
 interface AppToolbarProps {
     isDrawerAvailable: boolean
     isDrawerOpen: boolean
+    /** The navigation panel can be docked beside the page. */
+    isDockable: boolean
+    /** The navigation panel is shown beside the page. It includes the server button. */
+    isPanelVisible: boolean
     onDrawerButtonClick: (event: React.MouseEvent<HTMLElement>) => void
 }
 
 const AppToolbar: FC<AppToolbarProps> = ({
     isDrawerAvailable,
     isDrawerOpen,
+    isDockable,
+    isPanelVisible,
     onDrawerButtonClick
 }) => {
     const location = useLocation();
+    const isMediumScreen = useMediaQuery((t: Theme) => t.breakpoints.up('md'));
 
     // The video osd does not show the standard toolbar
     if (location.pathname === '/video') return null;
@@ -47,16 +57,17 @@ const AppToolbar: FC<AppToolbarProps> = ({
             onDrawerButtonClick={onDrawerButtonClick}
             isBackButtonAvailable={isBackButtonAvailable}
             isUserMenuAvailable={!isPublicPath}
-            className='padded-left padded-right'
+            // The menu button must stay in place when the panel is toggled
+            className={isDockable && isDrawerAvailable ? 'navDockableToolbar padded-right' : 'padded-left padded-right'}
         >
-            {!isDrawerAvailable && (
+            {!isPanelVisible && isMediumScreen && (
                 <Stack
                     direction='row'
                     spacing={0.5}
                 >
                     <ServerButton />
 
-                    {!isPublicPath && (
+                    {layoutManager.tv && !isPublicPath && (
                         <UserViewNav />
                     )}
                 </Stack>

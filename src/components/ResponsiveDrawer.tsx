@@ -11,6 +11,10 @@ export const DRAWER_WIDTH = 240;
 
 export interface ResponsiveDrawerProps {
     open: boolean
+    /** Dock the drawer beside the page. By default it is docked on medium and larger screens. */
+    isDocked?: boolean
+    /** The width of the docked drawer. */
+    dockedWidth?: number
     onClose: () => void
     onOpen: () => void
 }
@@ -18,19 +22,21 @@ export interface ResponsiveDrawerProps {
 const ResponsiveDrawer: FC<PropsWithChildren<ResponsiveDrawerProps>> = ({
     children,
     open = false,
+    isDocked,
+    dockedWidth = DRAWER_WIDTH,
     onClose,
     onOpen
 }) => {
     const isMediumScreen = useMediaQuery((theme: Theme) => theme.breakpoints.up('md'));
 
-    return ( isMediumScreen ? (
+    return ( (isDocked ?? isMediumScreen) ? (
         /* DESKTOP DRAWER */
         <Drawer
             sx={{
-                width: DRAWER_WIDTH,
+                width: dockedWidth,
                 flexShrink: 0,
                 '& .MuiDrawer-paper': {
-                    width: DRAWER_WIDTH,
+                    width: dockedWidth,
                     paddingBottom: '4.2rem', // Padding for now playing bar
                     boxSizing: 'border-box'
                 }
@@ -63,7 +69,6 @@ const ResponsiveDrawer: FC<PropsWithChildren<ResponsiveDrawerProps>> = ({
                 role='presentation'
                 // Close the drawer when the content is clicked
                 onClick={onClose}
-                onKeyDown={onClose}
             >
                 {children}
             </Box>
