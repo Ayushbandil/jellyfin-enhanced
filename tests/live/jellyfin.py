@@ -97,7 +97,7 @@ class Ffmpeg:
         self._run('-f', 'lavfi', '-i', f'color={colour}:s={size}', '-frames:v', '1', path)
         return path
 
-    def video(self, path, colour='blue'):
+    def video(self, path, colour='blue', size='320x240', rate=10, seconds=2):
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        self._run('-f', 'lavfi', '-i', f'color={colour}:s=320x240:r=10', '-t', '2', '-pix_fmt', 'yuv420p', path)
+        self._run('-f', 'lavfi', '-i', f'color={colour}:s={size}:r={rate}', '-t', str(seconds), '-pix_fmt', 'yuv420p', path)
         return path

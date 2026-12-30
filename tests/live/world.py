@@ -106,8 +106,15 @@ class World:
                      *(f'Many/IMG_{n:03}.jpg' for n in range(1, MANY + 1)),
                      'Delete/video.mp4', 'Delete/video.jpg', 'Delete/keep.jpg', 'Delete/keep.txt',
                      'Missing/here.jpg', 'Missing/gone.jpg', 'All missing/a.jpg',
-                     'Upload/old.jpg', 'Move/old.jpg', 'Track/old 1.jpg', 'Track/old 2.jpg', 'Browser/old.jpg', 'Videos only/only.mp4']:
+                     'Upload/old.jpg', 'Move/old.jpg', 'Track/old 1.jpg', 'Track/old 2.jpg', 'Browser/old.jpg', 'Videos only/only.mp4', 'Watched/video.mp4',
+                     'Gallery/gal 1 photo.jpg', 'Gallery/gal 2 short.mp4', 'Gallery/gal 5 last.jpg',
+                     'Counted/one.jpg', 'Counted/Below/two.jpg', 'Counted/Below/Deeper/three.mp4', 'Counted/Below/Deeper/notes.txt']:
             self.put(photo if path.endswith('.jpg') else video if path.endswith('.mp4') else None, os.path.join(self.master, *path.split('/')))
+        # Browsers don't get 120 pictures per second, so the server has to convert these
+        fast = self.ffmpeg.video(os.path.join(self.source, 'fast.mp4'), size='640x360', rate=120, seconds=16)
+        for name in ('gal 3 first.mp4', 'gal 4 second.mp4'):
+            self.put(fast, os.path.join(self.master, 'Gallery', name))
+        os.makedirs(os.path.join(self.master, 'Counted', 'Empty'))
         self.put(None, os.path.join(self.master, 'Trip', 'notes.txt'))
         for path in ['Zz Test Film (2020)/Zz Test Film (2020).mp4', 'Zz Loose Film (2019).mp4']:
             self.put(video, os.path.join(self.films, *path.split('/')))

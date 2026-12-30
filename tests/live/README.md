@@ -11,6 +11,8 @@ These tests use a running Jellyfin server the way people do, through its web add
 | `unsynced` | Waiting uploads: their order, the filter, the numbers on folders, the list, and what changes after moving |
 | `existing` | The libraries that the server already has, whatever they are. Read only, except for one photo that is uploaded and deleted again |
 | `browser` | The web pages at desktop size, at phone size, and as the Android app shows them (simulated) |
+| `counts` | The number on folders: with subfolders and waiting uploads, and the same on every page |
+| `gallery` | One tap opens photos and home videos in every kind of view, the order, the next video ready in the background, the waiting picture, the buttons, VLC |
 
 Nothing in here depends on a certain library, user or folder. The tests ask the server what it has, and make their own libraries, users and files.
 
@@ -40,8 +42,8 @@ It ends with `0 failed`, or with a list of what failed. `NOT TESTED` lines say w
 
 ## Not covered
 
-Real phones and the real Jellyfin app, the "Allow uploads" box on the dashboard, and unplugging a drive of the live server.
+Real phones and the real Jellyfin app, VLC itself, how fast large camera files start, the "Allow uploads" box on the dashboard, and unplugging a drive of the live server.
 
 ## Adding tests
 
-Add a method with a one line description to one of the `test_*.py` files, or a new file and its name in `GROUPS` in `run.py`. `world.W` has the test libraries, and `W.user('name', ['big'])` makes a signed-in user who is removed at the end.
+Add a method with a one line description to one of the `test_*.py` files, or a new file and its name in `GROUPS` in `run.py`. `world.W` has the test libraries, and `W.user('name', ['big'])` makes a signed-in user who is removed at the end. `BrowserTest` in `browser.py` is the start for tests of the web pages.
