@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
@@ -43,6 +44,21 @@ public class DynamicHlsController : BaseJellyfinApiController
     private const EncoderPreset DefaultVodEncoderPreset = EncoderPreset.veryfast;
     private const EncoderPreset DefaultEventEncoderPreset = EncoderPreset.superfast;
     private const TranscodingJobType TranscodingJobType = MediaBrowser.Controller.MediaEncoding.TranscodingJobType.Hls;
+
+    /// <summary>
+    /// A segment that is at most this far ahead of the running transcode is waited for.
+    /// </summary>
+    private const int MaxSecondsToCatchUp = 6;
+
+    /// <summary>
+    /// Clients may request a few segments at the same time, which must not restart the transcode.
+    /// </summary>
+    private const int MinSegmentGap = 3;
+
+    /// <summary>
+    /// How long after its start a transcode is given up with its request. Shorter than the timeouts of clients.
+    /// </summary>
+    private static readonly TimeSpan _maxTimeToAbandonStart = TimeSpan.FromSeconds(6);
 
     private readonly Version _minFFmpegFlacInMp4 = new Version(6, 0);
     private readonly Version _minFFmpegX265BframeInFmp4 = new Version(7, 0, 1);
@@ -1475,7 +1491,9 @@ public class DynamicHlsController : BaseJellyfinApiController
                     }
 
                     var currentTranscodingIndex = GetCurrentTranscodingIndex(playlistPath, segmentExtension);
-                    var segmentGapRequiringTranscodingChange = 24 / state.SegmentLength;
+
+                    // Starting again is usually faster than converting everything up to the requested segment.
+                    var segmentGapRequiringTranscodingChange = Math.Max(MinSegmentGap, MaxSecondsToCatchUp / state.SegmentLength);
 
                     if (segmentId == -1)
                     {
@@ -1527,6 +1545,28 @@ public class DynamicHlsController : BaseJellyfinApiController
 
                             // The shared FFmpeg job must outlive cancellation of any one HTTP request.
                             cancellationTokenSource = new CancellationTokenSource();
+
+                            // Someone who jumps on shortly after should not have to wait for the first segment of this position.
+                            // A client that gave up after its timeout asks for the same segment again, which still needs this job.
+                            var startSource = cancellationTokenSource;
+                            var startTime = Stopwatch.GetTimestamp();
+                            using var registration = cancellationToken.Register(() =>
+                            {
+                                if (Stopwatch.GetElapsedTime(startTime) >= _maxTimeToAbandonStart)
+                                {
+                                    return;
+                                }
+
+                                try
+                                {
+                                    startSource.Cancel();
+                                }
+                                catch (ObjectDisposedException)
+                                {
+                                    // FFmpeg has exited in the meantime.
+                                }
+                            });
+
                             job = await _transcodeManager.StartFfMpeg(
                                 state,
                                 playlistPath,
@@ -2065,7 +2105,8 @@ public class DynamicHlsController : BaseJellyfinApiController
     {
         var job = _transcodeManager.GetTranscodingJob(playlist, TranscodingJobType);
 
-        if (job is null || job.HasExited)
+        // A job that was given up before its first segment has no position yet, only older files.
+        if (job is null || job.HasExited || job.CancellationTokenSource?.IsCancellationRequested == true)
         {
             return null;
         }
