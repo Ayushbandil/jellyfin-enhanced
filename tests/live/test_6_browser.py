@@ -7,6 +7,8 @@ from browser import BrowserTest, BrowserTimeout
 from jellyfin import Client
 from world import read, tree
 
+POSTERS = ['VID_1.mp4', 'VID_2.mp4', 'VID_3.mp4', 'photo.jpg']
+
 
 class Browser(BrowserTest):
     user = 'browser'
@@ -247,9 +249,11 @@ class Browser(BrowserTest):
         p = self.phone().open(self.posters)
         text = p.download_all()
         self.assertRegex(text, r'(?s)4 separate files.*One ZIP file')
-        p.choose('separate files')
-        self.assertEqual(sorted(d.suggested_filename for d in p.wait_downloads(4)), ['VID_1.mp4', 'VID_2.mp4', 'VID_3.mp4', 'photo.jpg'])
+        page = p.download_page(lambda: p.choose('separate files'))
+        page.get_by_role('button', name='No, save the rest').tap()
+        self.assertEqual(sorted(d.suggested_filename for d in p.wait_downloads(4)), POSTERS)
         p.downloads.clear()
+        page.close()
         p.download_all()
         p.choose('One ZIP file')
         [download] = p.wait_downloads(1)
@@ -261,11 +265,43 @@ class Browser(BrowserTest):
         self.assertRegex(text, rf'(?s){world.MANY} files.*{world.MANY} separate files.*One ZIP file')
 
     def test_33_phone_select(self):
-        """Phone: a long press starts selecting, and a few photos are saved as separate files without a question"""
-        p = self.phone().open(self.many)
-        self.assertEqual(p.select(4), 4)
-        p.start_download()
-        self.assertEqual(len({d.suggested_filename for d in p.wait_downloads(4)}), 4)
+        """Phone: a long press starts selecting, and a few photos are saved as separate files. How the browser saves is only asked the first time"""
+        p = self.phone()
+        for is_first in (True, False):
+            p.open(self.many)
+            self.assertEqual(p.select(4), 4)
+            page = p.download_page(p.start_download)
+            if is_first:
+                page.get_by_role('button', name='No, save the rest').tap()
+            self.assertEqual(len({d.suggested_filename for d in p.wait_downloads(4)}), 4)
+            self.assertEqual(len(p.downloads), 4)
+            p.downloads.clear()
+            page.close()
+
+    def test_37_phone_one_by_one(self):
+        """Phone: if the browser asks for file names, no file starts before the last one is confirmed, and one ZIP is offered"""
+        p = self.phone().open(self.posters)
+        p.download_all()
+        page = p.download_page(lambda: p.choose('separate files'))
+        button = lambda name: page.get_by_role('button', name=name)
+        button('Yes, it asked').wait_for()
+        self.assertEqual(len(p.wait_downloads(1)), 1, 'Chrome forgets the first file when others start before its name is confirmed')
+        button('Yes, it asked').tap()
+        button('Save one by one').tap()
+        for n in (2, 3, 4):
+            self.assertEqual(len(p.wait_downloads(n - 1)), n - 1, 'A file started without a tap')
+            button(f'Save file {n} of 4').tap()
+        self.assertEqual(sorted(d.suggested_filename for d in p.wait_downloads(4)), POSTERS)
+        page.close()
+        # The answer is remembered, and nothing starts by itself any more
+        p.downloads.clear()
+        p.download_all()
+        page = p.download_page(lambda: p.choose('separate files'))
+        button('Save all 4 as one ZIP file').wait_for()
+        self.assertEqual(p.wait_downloads(0), [])
+        button('Save all 4 as one ZIP file').tap()
+        [download] = p.wait_downloads(1)
+        self.assertEqual(sorted(os.path.basename(n) for n in self.zip_names(download)), POSTERS)
 
     def test_34_phone_upload(self):
         """Phone: several photos and videos upload at once"""
@@ -298,16 +334,11 @@ class Browser(BrowserTest):
         [address] = p.page.evaluate('() => window.opened.splice(0)')
         self.assertIn('/assets/download.html#', address)
         self.assertEqual(p.page.evaluate('() => window.nativeDownloads'), 0)
-        page, downloads = p.context.new_page(), []
-        page.on('download', downloads.append)
+        page = p.context.new_page()
         page.goto(address)
         self.assertNotIn('token', page.url, 'The sign-in stays in the address')
-        page.locator('#start').tap()
-        for _ in range(50):
-            if len(downloads) >= 4:
-                break
-            page.wait_for_timeout(200)
-        self.assertEqual(sorted(d.suggested_filename for d in downloads), ['VID_1.mp4', 'VID_2.mp4', 'VID_3.mp4', 'photo.jpg'])
+        page.get_by_role('button', name='No, save the rest').tap()
+        self.assertEqual(sorted(d.suggested_filename for d in p.wait_downloads(4)), POSTERS)
         p.download_all()
         p.choose('One ZIP file')
         p.page.wait_for_function('() => window.opened.length')

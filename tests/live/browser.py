@@ -25,10 +25,10 @@ class Page:
         options.pop('default_browser_type', None)
         self.context = test.browser.new_context(**options, accept_downloads=True, storage_state=test.states.get(label), locale='en-US')
         test.addCleanup(self.context.close)
+        self.downloads = []
+        self.context.on('page', lambda page: page.on('download', self.downloads.append))  # Phones save several files from a page of their own
         self.page = self.context.new_page()
         self.page.set_default_timeout(20000)
-        self.downloads = []
-        self.page.on('download', self.downloads.append)
         self.page.goto(self.w.url + '/web/')
         if label not in test.states:
             self.sign_in()
@@ -103,6 +103,13 @@ class Page:
         self.start_download()
         self.page.wait_for_function("() => [...document.querySelectorAll('.dialog')].some(d => /ZIP/.test(d.innerText))")
         return self.question()
+
+    def download_page(self, action):
+        """The page that opens for saving several files, after the action."""
+        with self.context.expect_page() as opened:
+            action()
+        opened.value.wait_for_load_state()
+        return opened.value
 
     def wait_downloads(self, count):
         for _ in range(100):
