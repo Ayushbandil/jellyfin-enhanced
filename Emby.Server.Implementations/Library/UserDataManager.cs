@@ -369,6 +369,15 @@ namespace Emby.Server.Implementations.Library
         public UserItemData? GetUserData(User user, BaseItem item)
         {
             ArgumentNullException.ThrowIfNull(user);
+
+            // The library manager drops the rows of a folder when something in it changes. Without loading them again,
+            // the folder would look as if it wasn't a favorite until the server restarts.
+            if (item.UserData is null)
+            {
+                using var dbContext = _repository.CreateDbContext();
+                item.UserData = dbContext.UserData.AsNoTracking().Where(e => e.ItemId == item.Id).ToArray();
+            }
+
             var row = ResolveUserDataRow(item, item.UserData?.Where(e => e.UserId.Equals(user.Id)));
             return row is not null ? Map(row) : new UserItemData()
             {
