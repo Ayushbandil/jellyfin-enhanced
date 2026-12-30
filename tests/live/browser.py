@@ -100,16 +100,9 @@ class Page:
         self.press(self.page.locator('.actionSheet [data-id="download"]'))
 
     def download_selection(self):
+        """Downloads what is selected, which should not ask anything."""
         self.start_download()
-        self.page.wait_for_function("() => [...document.querySelectorAll('.dialog')].some(d => /ZIP/.test(d.innerText))")
-        return self.question()
-
-    def download_page(self, action):
-        """The page that opens for saving several files, after the action."""
-        with self.context.expect_page() as opened:
-            action()
-        opened.value.wait_for_load_state()
-        return opened.value
+        return self.wait_downloads(1)
 
     def wait_downloads(self, count):
         for _ in range(100):
