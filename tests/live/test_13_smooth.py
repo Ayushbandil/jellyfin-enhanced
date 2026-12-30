@@ -86,6 +86,26 @@ class Converting(unittest.TestCase):
         self.assertTrue(mine, 'There are no converted files')
         self.assertTrue(wait_for(lambda: not mine & set(os.listdir(folder)), 200, 3), f'{len(mine & set(os.listdir(folder)))} files are still there')
 
+    def test_13_skip(self):
+        """A place 20 seconds ahead comes about as fast as the beginning, because what is in between is not converted first"""
+        conversion = self.convert(self.w.id('Smooth/smooth 7 big.mp4'))
+        status, start = conversion.part(0, 1)
+        self.assertEqual(status, 200)
+        status, seconds = conversion.part(20, 1)
+        self.assertEqual(status, 200)
+        self.assertLess(seconds, 3 * start + 1, f'The beginning took {start:.1f} s')
+
+    def test_14_skips(self):
+        """Five quick skips take about as long as one, because only the last place is converted"""
+        conversion = self.convert(self.w.id('Smooth/smooth 7 big.mp4'))
+        status, start = conversion.part(0, 1)
+        self.assertEqual(status, 200)
+        for place in (10, 20, 30, 40):
+            conversion.part(place, 1, give_up=.3)
+        status, seconds = conversion.part(50, 1)
+        self.assertEqual(status, 200)
+        self.assertLess(seconds, 3 * start + 1, f'The beginning took {start:.1f} s')
+
 
 class Smooth(GalleryTest):
     user = 'smooth'
@@ -161,3 +181,46 @@ class Smooth(GalleryTest):
     def test_32_phone_jumps(self):
         """Phone: the video goes on after jumps ahead and back"""
         self.check_jumps(self.phone())
+
+    def check_connection(self, p):
+        """With Auto, the height of the picture that a slow and a fast connection get. A chosen quality stays."""
+        big = self.w.id('Smooth/smooth 7 big.mp4')
+        session = p.context.new_cdp_session(p.page)
+        session.send('Network.enable')
+        found = []
+        for megabits, quality in ((8, 'auto'), (40, 'auto'), (8, '1080p30')):
+            session.send('Network.emulateNetworkConditions', {'offline': False, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
+            p.open(self.folder)
+            p.page.reload()  # Forgets how fast the connection was
+            p.page.wait_for_selector(f'.page:not(.hide) .card[data-id="{big}"]')
+            p.page.wait_for_timeout(8000)  # A few seconds after loading, Jellyfin itself tests the connection with big files
+            session.send('Network.emulateNetworkConditions', {'offline': False, 'latency': 20, 'downloadThroughput': megabits * 125000, 'uploadThroughput': -1})
+            self.tap(p, big)
+            self.assertTrue(self.is_shown(p, big), 'The gallery did not open')
+            self.plays(p, big, 60)
+            if quality != 'auto':
+                self.choose_quality(p, quality)
+                self.plays(p, big, 60)
+            found.append((megabits, quality, p.page.evaluate('s => document.querySelector(s).videoHeight', VIDEO)))
+            if quality != 'auto':
+                self.choose_quality(p, 'auto')
+            self.close(p)
+        self.assertEqual(found, [(8, 'auto', 720), (40, 'auto', 1080), (8, '1080p30', 1080)], 'Megabits per second, quality, height of the picture')
+
+    def choose_quality(self, p, quality):
+        if not p.visible('.galleryVideoControls').count():
+            size = p.page.viewport_size
+            p.page.touchscreen.tap(size['width'] / 2, size['height'] * .35) if p.phone else p.page.mouse.move(size['width'] / 2 + 40, 300)
+            p.page.wait_for_timeout(500)
+        p.press('.btnGalleryQuality')
+        p.page.wait_for_timeout(500)
+        p.press(f'.actionSheet [data-id="{quality}"]')
+        p.page.wait_for_timeout(1500)
+
+    def test_23_connection(self):
+        """Desktop: on a slow connection a video starts with 720p, on a fast one with 1080p, and a chosen quality stays"""
+        self.check_connection(self.desktop())
+
+    def test_33_phone_connection(self):
+        """Phone: on a slow connection a video starts with 720p, on a fast one with 1080p, and a chosen quality stays"""
+        self.check_connection(self.phone())
