@@ -25,6 +25,7 @@ import { appRouter } from '../router/appRouter';
 import actionsheet from '../actionSheet/actionSheet';
 import GalleryVideo, { canOpenInExternalPlayer, getActiveQuality, getQuality, isAutoNextEnabled, setAutoNextEnabled, setQuality } from './galleryVideo';
 import { Quality } from './galleryQuality';
+import { hideCurtain } from './galleryCurtain';
 
 import './style.scss';
 import 'material-design-icons-iconfont';
@@ -210,6 +211,8 @@ export default function (options) {
     let isMenuOpen = false;
     /** ID of the timeout that shows the OSD when a video keeps loading. */
     let loadingTimeout;
+    /** Whether the last change went forward (1) or back (-1). */
+    let direction = 1;
     /** Whether the current video had already failed at the last update. */
     let wasFailed = false;
     /** Elements that are being hidden. */
@@ -227,6 +230,7 @@ export default function (options) {
             size: 'fullscreen',
             autoFocus: false,
             scrollY: false,
+            entryAnimation: 'fadein',
             exitAnimation: 'fadeout',
             removeOnClose: true
         });
@@ -373,6 +377,7 @@ export default function (options) {
             html += `<button type="button" class="galleryChip galleryChip-vlc btnGalleryVlc"><span class="galleryChipLabel">${globalize.translate('GalleryOpenInVlc')}</span></button>`;
         }
         html += '</div></div></div>';
+        html += '<div class="galleryRing hide"></div>';
         html += '<div class="galleryVideoMessage hide" role="status"></div>';
         return html;
     }
@@ -481,9 +486,14 @@ export default function (options) {
         btnPlay.setAttribute('aria-label', btnPlay.title);
 
         showOsdWhenStuck(visible && loading, visible && failed);
+        if (visible) prepareNext();
 
+        const isWaiting = visible && loading && !failed;
+        dialog.querySelector('.galleryRing').classList.toggle('hide', !isWaiting);
         const message = dialog.querySelector('.galleryVideoMessage');
-        message.classList.toggle('hide', !visible || !(loading || failed));
+        message.classList.toggle('hide', !isWaiting && !(visible && failed));
+        // The text only shows up when it takes long
+        message.classList.toggle('galleryVideoMessage-waiting', isWaiting);
         message.textContent = globalize.translate(failed ? 'GalleryVideoFailed' : 'GalleryVideoLoading');
     }
 
@@ -508,6 +518,14 @@ export default function (options) {
         }
     }
 
+    /** Gets the video ready that comes next in the direction of the last change. */
+    function prepareNext() {
+        if (!galleryVideo || !swiperInstance || swiperInstance.destroyed) return;
+
+        const next = currentOptions.items[swiperInstance.activeIndex + direction];
+        galleryVideo.prepareNext(isVideo(next) ? next : null, direction > 0 && (isRunning || isAutoNextEnabled()));
+    }
+
     /** Starts the video of the current slide, or stops the last one if this slide is a photo. */
     function onSlideShown() {
         if (!swiperInstance) return;
@@ -520,6 +538,7 @@ export default function (options) {
             galleryVideo.close();
             dialog.querySelector('.galleryVideoControls').classList.add('hide');
             updateVideoControls();
+            prepareNext();
             if (isRunning && !swiperInstance.autoplay?.running) swiperInstance.autoplay?.start();
             return;
         }
@@ -720,6 +739,7 @@ export default function (options) {
                 if (scale > 1) loadOriginal(imageEl);
             });
             swiperInstance.on('slideChange', () => {
+                direction = swiperInstance.activeIndex < swiperInstance.previousIndex ? -1 : 1;
                 if (galleryVideo?.item && galleryVideo.item !== getCurrentItem()) {
                     galleryVideo.close();
                     updateVideoControls();
@@ -732,6 +752,7 @@ export default function (options) {
             swiperInstance.on('transitionEnd', onSlideShown);
             isRunning = !!swiperInstance.autoplay?.running;
             onSlideShown();
+            hideCurtainWhenReady();
 
             if (useFakeZoomImage) {
                 swiperInstance.on('zoomChange', onZoomChange);
@@ -739,6 +760,19 @@ export default function (options) {
 
             if (swiperInstance.autoplay?.running) onAutoplayStart();
         });
+    }
+
+    /** Uncovers the gallery as soon as the first picture is there. */
+    function hideCurtainWhenReady() {
+        const image = dialog.querySelector('.swiper-slide-active img');
+        if (!image || image.complete) {
+            hideCurtain();
+            return;
+        }
+        image.addEventListener('load', hideCurtain, { once: true });
+        image.addEventListener('error', hideCurtain, { once: true });
+        // The ring and the buttons are more useful than a small picture
+        setTimeout(hideCurtain, 1500);
     }
 
     /**

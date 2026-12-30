@@ -100,6 +100,10 @@ export function getTextActionButton(
             itemIsFolder: item.IsFolder
         }
     );
+    // Without an action the name follows its link, but these open in the gallery like their picture
+    if (item.Type === BaseItemKind.Photo || item.Type === BaseItemKind.Video) {
+        dataAttributes['data-action'] = ItemAction.Link;
+    }
 
     return {
         titleAction: {

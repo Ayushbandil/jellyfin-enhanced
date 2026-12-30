@@ -5,6 +5,7 @@ import classNames from 'classnames';
 import React, { type FC, SetStateAction, useCallback, useMemo } from 'react';
 
 import { useLibrary } from 'apps/modern/features/libraries/hooks/useLibrary';
+import { getGalleryQuery } from 'apps/modern/features/libraries/utils/galleryQuery';
 import { getDefaultLibraryViewSettings } from 'apps/modern/features/libraries/utils/settings';
 import Cards from 'components/cardbuilder/Card/Cards';
 import { CardShape } from 'components/cardbuilder/utils/shape';
@@ -18,7 +19,7 @@ import type { CardOptions } from 'types/cardOptions';
 import { type LibraryViewSettings, ViewMode } from 'types/library';
 import { LibraryTab } from 'types/libraryTab';
 import type { ListOptions } from 'types/listOptions';
-import { isOnlyUnsynced, isUploadsTab, UNSYNCED_FILTER, withUnsyncedFirst } from 'utils/unsynced';
+import { isOnlyUnsynced } from 'utils/unsynced';
 
 import AlphabetPicker from './AlphabetPicker';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -193,11 +194,10 @@ const ItemsView: FC = () => {
         }));
     }, [setLibraryViewSettings]);
 
-    const galleryQuery = useMemo(() => isUploadsTab(viewType, collectionType) ? {
-        SortBy: withUnsyncedFirst(libraryViewSettings.SortBy).join(','),
-        SortOrder: libraryViewSettings.SortOrder,
-        ...(isOnlyUnsynced(libraryViewSettings) && { ParentId: parentId, Recursive: true, Filters: UNSYNCED_FILTER })
-    } : undefined, [ collectionType, libraryViewSettings, parentId, viewType ]);
+    const galleryQuery = useMemo(
+        () => getGalleryQuery(libraryViewSettings, viewType, parentId, collectionType),
+        [collectionType, libraryViewSettings, parentId, viewType]
+    );
 
     const hasSortName = !libraryViewSettings.SortBy.includes(ItemSortBy.Random);
 

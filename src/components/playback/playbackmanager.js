@@ -20,6 +20,9 @@ import globalize from '../../lib/globalize';
 import loading from '../loading/loading';
 import { appHost } from '../apphost';
 import alert from '../alert';
+import { hideCurtain } from '../slideshow/galleryCurtain';
+import { cancelPreparation } from '../slideshow/galleryStream';
+import { prepareVideo } from '../slideshow/galleryVideo';
 import { includesAny } from '../../utils/container.ts';
 import { getItems } from '../../utils/jellyfin-apiclient/getItems.ts';
 import { getItemBackdropImageUrl } from '../../utils/jellyfin-apiclient/backdropImage';
@@ -131,7 +134,7 @@ function normalizeName(t) {
     return t.toLowerCase().replace(' ', '');
 }
 
-function getItemsForPlayback(serverId, query) {
+function getItemsForPlayback(serverId, query, isGallery = false) {
     const apiClient = ServerConnections.getApiClient(serverId);
 
     if (query.Ids && query.Ids.split(',').length === 1) {
@@ -149,9 +152,10 @@ function getItemsForPlayback(serverId, query) {
         } else {
             query.Limit = query.Limit || 300;
         }
-        query.Fields = [ItemFields.Chapters, ItemFields.MediaSources, ItemFields.Trickplay];
-        // The gallery needs the file type of photos
-        if (query.MediaTypes?.includes('Photo')) query.Fields.push(ItemFields.Path);
+        query.Fields = isGallery ?
+            // The gallery only needs the file type of photos, and large folders take long with more
+            [ItemFields.Path] :
+            [ItemFields.Chapters, ItemFields.MediaSources, ItemFields.Trickplay];
         query.ExcludeLocationTypes = 'Virtual';
         query.EnableTotalRecordCount = false;
         query.CollapseBoxSetItems = false;
@@ -1937,17 +1941,20 @@ export class PlaybackManager {
                 SortBy: options.shuffle ? 'Random' : 'SortName',
                 MediaTypes: 'Photo,Video',
                 Limit: UNLIMITED_ITEMS
-            }, queryOptions));
+            }, queryOptions), true);
 
             options.startIndex = Math.max(result.Items.findIndex(i => i.Id === item.Id), 0);
             return result;
         }
 
-        /** Opens a video in the gallery, together with the photos and videos next to it. */
+        /** Opens a photo or video in the gallery, together with the ones next to it. */
         self.playInGallery = async function ({ Id, ServerId }, queryOptions = {}) {
-            loading.show();
+            const apiClient = ServerConnections.getApiClient(ServerId);
             try {
-                const item = await ServerConnections.getApiClient(ServerId).getItem(ServerConnections.getApiClient(ServerId).getCurrentUserId(), Id);
+                const item = await apiClient.getItem(apiClient.getCurrentUserId(), Id);
+                // The server can already convert while the gallery opens
+                if (item.MediaType === 'Video') prepareVideo(item);
+
                 const options = {};
                 let { Items: items } = await getGalleryItems(item, ServerId, options, queryOptions);
                 if (items[options.startIndex]?.Id !== Id) {
@@ -1958,9 +1965,9 @@ export class PlaybackManager {
                 await gallery.play({ ...options, items });
             } catch (err) {
                 console.error('[playInGallery] failed to open the gallery', err);
+                cancelPreparation();
+                hideCurtain();
                 showPlaybackInfoErrorMessage(self, 'PlaybackErrorDefault');
-            } finally {
-                loading.hide();
             }
         };
 

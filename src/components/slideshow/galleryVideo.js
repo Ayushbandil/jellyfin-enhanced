@@ -2,23 +2,27 @@
  * Plays the videos of the gallery inside its slides.
  * @module components/slideshow/galleryVideo
  */
-import { getMediaInfoApi } from '@jellyfin/sdk/lib/utils/api/media-info-api';
-
 import { ServerConnections } from 'lib/jellyfin-apiclient';
-import profileBuilder from 'scripts/browserDeviceProfile';
 import appSettings from 'scripts/settings/appSettings';
 
-import { enableHlsJsPlayer } from '../htmlMediaHelper';
-
-import { getQualityProfile, limitFrameRate, Quality, StallMonitor } from './galleryQuality';
+import { Quality, StallMonitor } from './galleryQuality';
+import { cancelPreparation, createLoader, getSavedPosition, prepare, stopEncoding, takeSource } from './galleryStream';
 
 const TICKS_PER_SECOND = 10000000;
 
 /** How often the position is sent to the server. */
 const PROGRESS_INTERVAL = 10 * 1000;
 
-/** Videos that stopped this close to the end start from the beginning. */
-const END_MARGIN = 2;
+/** The next video is prepared once this many seconds of the current one are loaded. */
+const COMFORTABLE_BUFFER = 12;
+/** With mobile data, the next video is prepared this many seconds before the end. */
+const MOBILE_DATA_MARGIN = 10;
+
+/** The Android app shows a stretched play sign instead of an empty poster. */
+const EMPTY_POSTER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+/** The longest side of the picture that is shown while a video is opened again. */
+const STILL_SIZE = 1280;
 
 const QUALITY_KEY = 'galleryVideoQuality';
 /** How long Auto stays at the lower quality. */
@@ -72,6 +76,7 @@ function getElement() {
         sharedElement.setAttribute('webkit-playsinline', '');
         sharedElement.preload = 'auto';
         sharedElement.disableRemotePlayback = true;
+        sharedElement.poster = EMPTY_POSTER;
     }
     return sharedElement;
 }
@@ -80,6 +85,17 @@ function getElement() {
 export function allowPlayback() {
     const element = getElement();
     if (!element.src) element.load();
+}
+
+/** Whether the connection may cost money for every byte. */
+function isDataLimited() {
+    const { connection } = navigator;
+    return !!connection && (connection.saveData || connection.type === 'cellular');
+}
+
+/** Starts loading a video before the gallery is open. */
+export function prepareVideo(item) {
+    prepare(item, getActiveQuality());
 }
 
 /** Checks if the item can be opened by a player outside of Jellyfin, which only the Android app offers. */
@@ -108,6 +124,7 @@ export default class GalleryVideo {
             playing: () => {
                 this.loading = false;
                 this.started = true;
+                this.#showPicture();
                 this.#reportStart();
                 if (this.stalls.end(performance.now())) this.#lowerQuality();
                 this.onChange();
@@ -167,30 +184,36 @@ export default class GalleryVideo {
     async open(item, container, startTime) {
         this.close();
 
+        const { still } = this;
+        this.still = null;
         this.item = item;
         this.loading = true;
         this.failed = false;
         this.suspended = false;
-        this.startTime = startTime ?? this.#getSavedPosition(item);
+        this.startTime = startTime ?? getSavedPosition(item);
         this.started = false;
         this.stalls.reset();
         const request = ++this.request;
         this.openedAt = performance.now();
         this.watchTimer = setInterval(() => this.#checkSpeed(), 1000);
 
+        if (still) container.appendChild(still);
         container.appendChild(this.element);
+        this.shownStill = still;
+        // Taken first, because the change below may already ask for the next video
+        const preparation = takeSource(item, getActiveQuality());
         this.onChange();
 
         try {
-            const source = await this.#getSource(item);
+            const { source, files } = await preparation;
             if (request !== this.request) {
-                this.#stopEncoding(source.playSessionId, item);
+                stopEncoding(source.playSessionId, item);
                 return;
             }
 
             this.source = source;
-            if (source.isHls && enableHlsJsPlayer(item.RunTimeTicks, 'Video')) {
-                await this.#attachHls(source.url, request);
+            if (source.useHlsJs) {
+                await this.#attachHls(source.url, files, request);
                 if (request !== this.request) return;
             } else {
                 this.element.src = source.url;
@@ -241,6 +264,7 @@ export default class GalleryVideo {
     /** Opens the current video again at the same position, for example with another quality. */
     retry() {
         if (this.item && this.element.parentNode) {
+            this.still = this.#takeStill();
             return this.open(this.item, this.element.parentNode, this.currentTime);
         }
     }
@@ -254,6 +278,63 @@ export default class GalleryVideo {
         this.#unload();
         this.item = null;
         this.element.remove();
+        this.shownStill?.remove();
+        this.shownStill = null;
+    }
+
+    /**
+     * Gets the next video ready while the current one plays well, or while a photo is shown.
+     * @param {object} [item] The next video, if there is one.
+     * @param {boolean} isNeeded Whether it follows by itself.
+     */
+    prepareNext(item, isNeeded) {
+        if (!item) {
+            cancelPreparation();
+            return;
+        }
+        if (this.item && !this.#hasTimeForNext(isNeeded)) return;
+        if (!this.item && isDataLimited()) return;
+        prepareVideo(item);
+    }
+
+    #hasTimeForNext(isNeeded) {
+        const { element, duration } = this;
+        if (!this.started || this.loading || this.failed || element.seeking) return false;
+        if (isDataLimited() && !(isNeeded && duration - element.currentTime < MOBILE_DATA_MARGIN)) return false;
+
+        const { buffered, currentTime } = element;
+        for (let i = 0; i < buffered.length; i++) {
+            if (buffered.start(i) <= currentTime && buffered.end(i) >= Math.min(currentTime + COMFORTABLE_BUFFER, duration - 1)) return true;
+        }
+        return false;
+    }
+
+    /** Shows the video instead of the still picture, once it has a picture of its own. */
+    #showPicture() {
+        const { request } = this;
+        const show = () => {
+            if (request !== this.request) return;
+            this.element.classList.add('galleryVideo-ready');
+            this.shownStill?.remove();
+            this.shownStill = null;
+        };
+        if (this.element.requestVideoFrameCallback) this.element.requestVideoFrameCallback(show);
+        else show();
+    }
+
+    /** Keeps the current picture for the time until the video is open again. */
+    #takeStill() {
+        const { videoWidth, videoHeight } = this.element;
+        if (this.shownStill) return this.shownStill;
+        if (!videoWidth || this.element.readyState < 2) return null;
+
+        const scale = Math.min(1, STILL_SIZE / Math.max(videoWidth, videoHeight));
+        const still = document.createElement('canvas');
+        still.className = 'galleryVideoStill';
+        still.width = Math.round(videoWidth * scale);
+        still.height = Math.round(videoHeight * scale);
+        still.getContext('2d').drawImage(this.element, 0, 0, still.width, still.height);
+        return still;
     }
 
     /** Stops loading the video while another player shows it. It opens again at the same position. */
@@ -262,6 +343,9 @@ export default class GalleryVideo {
         if (!this.item) return;
 
         const { currentTime } = this;
+        const still = this.#takeStill();
+        if (still) this.element.before(still);
+        this.shownStill = still;
         this.#unload();
         this.startTime = currentTime;
         this.suspended = true;
@@ -272,11 +356,12 @@ export default class GalleryVideo {
     #unload() {
         clearInterval(this.watchTimer);
         this.#reportStop();
-        this.#stopEncoding(this.source?.playSessionId, this.item);
+        stopEncoding(this.source?.playSessionId, this.item);
         this.source = null;
 
         this.hls?.destroy();
         this.hls = null;
+        this.element.classList.remove('galleryVideo-ready');
         this.element.pause();
         this.element.removeAttribute('src');
         this.element.load();
@@ -284,6 +369,7 @@ export default class GalleryVideo {
 
     destroy() {
         this.close();
+        cancelPreparation();
         for (const [ name, listener ] of Object.entries(this.listeners)) {
             this.element.removeEventListener(name, listener);
         }
@@ -305,14 +391,9 @@ export default class GalleryVideo {
         this.retry();
     }
 
-    #getSavedPosition(item) {
-        const seconds = (item.UserData?.PlaybackPositionTicks || 0) / TICKS_PER_SECOND;
-        return seconds < this.duration - END_MARGIN ? seconds : 0;
-    }
-
     /** Keeps the position on the item, so that swiping back continues there. */
     #remember() {
-        const position = this.element.ended ? 0 : this.currentTime;
+        const position = this.element.ended ? 0 : Math.max(this.currentTime, 0);
         this.item.UserData = {
             ...this.item.UserData,
             PlaybackPositionTicks: Math.round(position * TICKS_PER_SECOND)
@@ -325,61 +406,18 @@ export default class GalleryVideo {
         this.onChange();
     }
 
-    /** Asks the server how to play the video. */
-    async #getSource(item) {
-        const apiClient = ServerConnections.getApiClient(item.ServerId);
-        const quality = getActiveQuality();
-        const profile = getQualityProfile(profileBuilder({}), quality);
-
-        const { data } = await getMediaInfoApi(ServerConnections.getApi(item.ServerId)).getPostedPlaybackInfo({
-            itemId: item.Id,
-            userId: apiClient.getCurrentUserId(),
-            playbackInfoDto: {
-                UserId: apiClient.getCurrentUserId(),
-                MaxStreamingBitrate: profile.MaxStreamingBitrate,
-                AutoOpenLiveStream: true,
-                // Subtitles are not shown in the gallery
-                SubtitleStreamIndex: -1,
-                DeviceProfile: profile
-            }
-        });
-
-        const source = data.MediaSources?.[0];
-        if (!source) throw new Error(data.ErrorCode || 'No media source');
-
-        const result = { playSessionId: data.PlaySessionId, mediaSourceId: source.Id };
-        if (source.SupportsDirectPlay || source.SupportsDirectStream) {
-            return {
-                ...result,
-                playMethod: source.SupportsDirectPlay ? 'DirectPlay' : 'DirectStream',
-                url: apiClient.getUrl(`Videos/${item.Id}/stream.${source.Container.split(',')[0]}`, {
-                    Static: true,
-                    mediaSourceId: source.Id,
-                    deviceId: apiClient.deviceId(),
-                    ApiKey: apiClient.accessToken(),
-                    ...(source.ETag && { Tag: source.ETag })
-                })
-            };
-        }
-        if (!source.TranscodingUrl) throw new Error('The video can not be converted');
-
-        return {
-            ...result,
-            playMethod: 'Transcode',
-            isHls: source.TranscodingSubProtocol === 'hls',
-            url: apiClient.getUrl(limitFrameRate(source.TranscodingUrl, quality))
-        };
-    }
-
-    async #attachHls(url, request) {
+    async #attachHls(url, files, request) {
         const { default: Hls } = await import('hls.js/dist/hls.js');
         if (request !== this.request) return;
 
         const hls = new Hls({
             startPosition: this.startTime || 0,
+            loader: createLoader(Hls.DefaultConfig.loader, files),
             // The server may need a moment to convert the first part
             manifestLoadingTimeOut: 20000,
             lowLatencyMode: false,
+            // The worker fails in production builds, and hls.js then loads everything again
+            enableWorker: false,
             maxBufferLength: 30,
             maxMaxBufferLength: 30,
             backBufferLength: 60
@@ -407,7 +445,7 @@ export default class GalleryVideo {
             MediaSourceId: this.source.mediaSourceId,
             PlaySessionId: this.source.playSessionId,
             PlayMethod: this.source.playMethod,
-            PositionTicks: Math.round(this.currentTime * TICKS_PER_SECOND),
+            PositionTicks: Math.round(Math.max(this.currentTime, 0) * TICKS_PER_SECOND),
             IsPaused: this.element.paused,
             CanSeek: true
         };
@@ -439,12 +477,5 @@ export default class GalleryVideo {
         const report = this.#getReport();
         if (ended) report.PositionTicks = this.item.RunTimeTicks || report.PositionTicks;
         this.#send('reportPlaybackStopped', report);
-    }
-
-    /** Tells the server to stop converting. */
-    #stopEncoding(playSessionId, item) {
-        if (!playSessionId) return;
-        const apiClient = ServerConnections.getApiClient(item.ServerId);
-        apiClient.stopActiveEncodings(playSessionId).catch(() => { /* It may have ended already */ });
     }
 }

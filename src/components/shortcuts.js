@@ -11,6 +11,7 @@ import Events from 'utils/events';
 import { playbackManager } from './playback/playbackmanager';
 import inputManager from '../scripts/inputManager';
 import { appRouter } from './router/appRouter';
+import { hideCurtain, showCurtain } from './slideshow/galleryCurtain';
 import { allowPlayback } from './slideshow/galleryVideo';
 import layoutManager from './layoutManager';
 import globalize from '../lib/globalize';
@@ -220,10 +221,13 @@ function getGalleryQuery(itemsContainer, sortParentId) {
 
 const GALLERY_ACTIONS = [ ItemAction.Link, ItemAction.Play, ItemAction.Resume ];
 
-/** Photos and home videos open in the gallery, unless something else than this screen plays them. */
+/**
+ * Photos and home videos open in the gallery, unless something else than this screen plays them.
+ * The name of a card has no media type, so only the type counts.
+ */
 function opensInGallery(item) {
     const player = playbackManager.getCurrentPlayer();
-    return (item.MediaType === 'Photo' || item.Type === 'Video' && item.MediaType === 'Video')
+    return (item.MediaType === 'Photo' || item.Type === 'Photo' || item.Type === 'Video')
         && !layoutManager.tv
         && (!player || player.isLocalPlayer);
 }
@@ -270,8 +274,9 @@ function executeAction(card, target, action) {
         allowPlayback();
 
         // The menu of the item still offers the normal player
-        if (item.Type === 'Video' && GALLERY_ACTIONS.includes(action)) {
-            playbackManager.playInGallery(item, getGalleryQuery(itemsContainer, sortParentId));
+        if (GALLERY_ACTIONS.includes(action)) {
+            showCurtain(card);
+            playbackManager.playInGallery(item, getGalleryQuery(itemsContainer, sortParentId)).catch(hideCurtain);
             return;
         }
     }
