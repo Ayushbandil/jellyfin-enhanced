@@ -2,6 +2,7 @@ import ContentCopy from '@mui/icons-material/ContentCopy';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import { useQuery } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import React, { type FC, useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -47,6 +48,8 @@ interface WaitingUploads {
     Folders: WaitingFolder[]
     OtherFiles: number
 }
+
+const isNotAllowed = (error: unknown) => isAxiosError(error) && error.response?.status === 403;
 
 const CopyPath: FC<{ label: string, note?: string, path: string }> = ({ label, note, path }) => {
     const onClick = useCallback(() => {
@@ -166,7 +169,7 @@ const FolderSection: FC<{ folder: WaitingFolder, serverId?: string | null }> = (
 /** Lists the uploads that wait to be moved into the library by hand. */
 const UnsyncedPage: FC = () => {
     const { api, user } = useApi();
-    const { data, isPending, isError } = useQuery({
+    const { data, error, isPending, isError } = useQuery({
         queryKey: [ 'User', user?.Id, 'WaitingUploads' ],
         queryFn: async ({ signal }) => {
             const { data: uploads } = await api!.axiosInstance.get<WaitingUploads>(api!.getUri('/Uploads/Waiting'), {
@@ -178,7 +181,8 @@ const UnsyncedPage: FC = () => {
         // People move files in another window and come back
         staleTime: 0,
         refetchOnWindowFocus: 'always',
-        enabled: !!api && !!user?.Id
+        enabled: !!api && !!user?.Id,
+        retry: (count, err) => !isNotAllowed(err) && count < 2
     });
 
     const help = user?.Policy?.IsAdministrator ? 'UnsyncedPageHelpAdmin' : 'UnsyncedPageHelp';
@@ -192,7 +196,7 @@ const UnsyncedPage: FC = () => {
         >
             <div className='padded-left padded-right padded-bottom-page unsyncedContent'>
                 {isPending && <Loading />}
-                {isError && <p>{globalize.translate('UploadErrorUnavailable')}</p>}
+                {isError && <p>{globalize.translate(isNotAllowed(error) ? 'UploadErrorNotAllowed' : 'UploadErrorUnavailable')}</p>}
                 {data && (
                     <p>{globalize.translate(data.Folders.length || data.OtherFiles ? help : 'UnsyncedNone')}</p>
                 )}

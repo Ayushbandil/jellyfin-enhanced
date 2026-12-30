@@ -407,7 +407,11 @@ button::-moz-focus-inner {
     top: 0.225em;
     position: absolute;
     display: flex;
+    flex-wrap: wrap;
+    row-gap: 0.225em;
     align-items: center;
+    justify-content: flex-end;
+    max-width: calc(100% - 0.45em);
     contain: layout style;
     z-index: 1;
 

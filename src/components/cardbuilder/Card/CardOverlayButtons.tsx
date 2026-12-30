@@ -28,11 +28,13 @@ const sholudShowOverlayPlayButton = (
 };
 
 interface CardOverlayButtonsProps {
+    action: ItemAction;
     item: ItemDto;
     cardOptions: CardOptions;
 }
 
 const CardOverlayButtons: FC<CardOverlayButtonsProps> = ({
+    action,
     item,
     cardOptions
 }) => {
@@ -66,6 +68,9 @@ const CardOverlayButtons: FC<CardOverlayButtonsProps> = ({
         <a
             href={url}
             aria-label={item.Name || ''}
+            // This covers the image, so without the action a tap on a photo would open its details
+            className='itemAction'
+            data-action={action}
             style={{
                 position: 'absolute',
                 top: 0,

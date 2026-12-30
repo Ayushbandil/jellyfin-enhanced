@@ -53,6 +53,7 @@ const CardBox: FC<CardBoxProps> = ({
                 />
                 {layoutManager.mobile && (
                     <CardOverlayButtons
+                        action={action}
                         item={item}
                         cardOptions={cardOptions}
                     />
