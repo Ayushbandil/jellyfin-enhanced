@@ -42,62 +42,70 @@
 
 .slideshowButtonIcon {
     color: #fff;
-    opacity: 0.7;
+}
+
+.slideshowDialog .slideshowButton {
+    width: 48px;
+    height: 48px;
+    margin: 0;
+    padding: 12px;
+    flex-shrink: 0;
+
+    .slideshowButtonIcon {
+        font-size: 24px;
+    }
+}
+
+.btnSlideshowPrevious,
+.btnSlideshowNext {
+    position: absolute;
+    top: calc(50% - 24px);
+    z-index: 1002;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.5) !important;
 }
 
 .btnSlideshowPrevious {
-    left: 0.5vh;
-    top: 45vh;
-    z-index: 1002;
-    position: absolute;
+    left: 16px;
 }
 
 .btnSlideshowNext {
-    right: 0.5vh;
-    top: 45vh;
-    z-index: 1002;
-    position: absolute;
+    right: 16px;
 }
 
-.topActionButtons {
-    right: 0.5vh;
-    top: 0.5vh;
-    z-index: 1002;
-    position: absolute;
-}
-
-.slideshowBottomBar {
-    position: fixed;
-    left: 0;
-    bottom: 0;
-    right: 0;
-    background-color: rgba(0, 0, 0, 0.7);
-    color: #fff;
-    padding: 0.5%;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
+/* Swiping does this on phones, so the buttons are only there for screen readers */
+.layout-mobile .btnSlideshowPrevious,
+.layout-mobile .btnSlideshowNext {
+    clip-path: inset(50%);
+    pointer-events: none;
 }
 
 .slideshowTopBar {
-    position: fixed;
-    left: 0;
+    position: absolute;
     top: 0;
+    left: 0;
     right: 0;
-    background-color: rgba(0, 0, 0, 0.7);
-    color: #fff;
-    padding: 0.5%;
+    z-index: 1002;
     display: flex;
-    flex-direction: row;
     align-items: center;
-    text-align: right;
-    justify-content: flex-end;
+    padding: calc(4px + env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) 16px max(8px, env(safe-area-inset-left, 0px));
+    background: linear-gradient(rgba(0, 0, 0, 0.7), transparent);
+    color: #fff;
+
+    /* Taps between the buttons are meant for the picture */
+    pointer-events: none;
+
+    > button {
+        pointer-events: auto;
+    }
 }
 
-.slideshowExtraButtons {
-    margin-left: auto;
-    text-align: right;
+.slideshowCounter {
+    flex: 1;
+    margin: 0 8px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .slideText {
@@ -167,35 +175,40 @@
     pointer-events: none;
 }
 
+/* Covers the whole picture, so that its parts can move to where there is room */
 .galleryVideoControls {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 1002;
-    padding: 2em 1em calc(1em + env(safe-area-inset-bottom, 0));
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
+    inset: 0;
+    z-index: 1003;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
     color: #fff;
+    pointer-events: none;
 
-    .layout-desktop & {
-        bottom: 3.6em;
+    button,
+    input {
+        pointer-events: auto;
     }
+}
+
+.galleryVideoBottom {
+    padding: 24px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
 }
 
 .galleryVideoPosition {
     display: flex;
     align-items: center;
-    gap: 0.8em;
-    max-width: 60em;
-    margin: 0 auto;
-    font-size: 0.9em;
+    gap: 12px;
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
 }
 
 .galleryVideoSlider {
     flex: 1;
     min-width: 0;
-    height: 2em;
+    height: 48px;
     margin: 0;
     background: transparent;
     accent-color: #00a4dc;
@@ -206,40 +219,80 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 0.6em;
-    margin-top: 0.6em;
+    gap: 0 8px;
 }
 
+/* The button is as high as a finger needs, and the pill inside is smaller */
 .galleryChip {
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-radius: 2em;
-    background: rgba(40, 44, 52, 0.85);
+    height: 48px;
+    padding: 0;
+    border: 0;
+    border-radius: 24px;
+    background: none;
     color: #fff;
     font: inherit;
-    font-size: 0.9em;
-    padding: 0.6em 1.1em;
+    font-size: 14px;
     cursor: pointer;
 }
 
-.galleryChip-selected {
-    border-color: #00a4dc;
-    background: #00a4dc;
-    color: #000;
+.galleryChipLabel {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 18px;
+    background: rgba(30, 32, 38, 0.8);
+    white-space: nowrap;
+
+    .material-icons {
+        font-size: 18px;
+    }
 }
 
-.galleryChip-vlc {
+.galleryChip-vlc .galleryChipLabel {
     border-color: #ff9a3c;
     color: #ffb56e;
 }
 
+.gallerySwitch {
+    position: relative;
+    box-sizing: border-box;
+    width: 32px;
+    height: 18px;
+    border-radius: 9px;
+    background: #6b6f78;
+
+    &::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #fff;
+        transition: transform 0.15s;
+    }
+
+    [aria-checked="true"] & {
+        background: #00a4dc;
+
+        &::after {
+            transform: translateX(14px);
+        }
+    }
+}
+
 .btnGalleryPlay {
     position: absolute;
-    top: 50%;
-    left: 50%;
-    z-index: 1002;
-    width: 4.5em;
-    height: 4.5em;
-    transform: translate(-50%, -50%);
+    top: calc(50% - 36px);
+    left: calc(50% - 36px);
+    width: 72px;
+    height: 72px;
+    padding: 0;
     border: 0;
     border-radius: 50%;
     background: rgba(0, 0, 0, 0.6);
@@ -247,20 +300,172 @@
     cursor: pointer;
 
     .material-icons {
-        font-size: 2.8em;
+        display: block;
+        font-size: 40px;
     }
 }
 
 .galleryVideoMessage {
     position: absolute;
-    top: calc(50% + 4em);
+    top: calc(50% + 48px);
     left: 50%;
     z-index: 1002;
+    width: max-content;
+    max-width: 80%;
+    box-sizing: border-box;
     transform: translateX(-50%);
-    padding: 0.4em 1em;
-    border-radius: 2em;
+    padding: 6px 16px;
+    border-radius: 18px;
     background: rgba(0, 0, 0, 0.7);
     color: #fff;
     text-align: center;
     pointer-events: none;
+}
+
+.layout-mobile .btnGalleryPlay-loading {
+    visibility: hidden;
+}
+
+/* On a phone held sideways, the options move into the free middle of the top bar */
+@media (orientation: landscape) and (max-height: 500px) {
+    .layout-mobile {
+        .galleryVideoOptions {
+            position: absolute;
+            top: calc(4px + env(safe-area-inset-top, 0px));
+            left: 130px;
+            right: 170px;
+            flex-wrap: nowrap;
+        }
+
+        .galleryVideoBottom {
+            padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+        }
+
+        .btnGalleryPlay {
+            top: calc(50% - 32px);
+            left: calc(50% - 32px);
+            width: 64px;
+            height: 64px;
+        }
+    }
+}
+
+.layout-desktop {
+    .galleryVideoBottom {
+        display: grid;
+        grid-template-columns: auto auto auto 1fr;
+        align-items: center;
+        padding: 24px 24px 16px;
+    }
+
+    .galleryVideoPosition {
+        display: contents;
+    }
+
+    .galleryVideoSlider {
+        grid-area: 1 / 1 / 2 / -1;
+        height: 24px;
+    }
+
+    .btnGalleryPlay {
+        position: static;
+        width: 48px;
+        height: 48px;
+        margin-left: -8px;
+        background: none;
+
+        .material-icons {
+            font-size: 32px;
+        }
+    }
+
+    .galleryVideoTime {
+        margin-left: 8px;
+    }
+
+    .galleryVideoDuration::before {
+        content: '\00a0/\00a0';
+    }
+
+    .galleryVideoOptions {
+        justify-content: flex-end;
+    }
+}
+
+.slideshowDialog button:focus-visible,
+.galleryVideoSlider:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+.actionSheet.galleryQualityMenu {
+    .actionSheetContent {
+        max-height: 100%;
+        box-sizing: border-box;
+    }
+
+    .actionSheetTitle {
+        margin: 12px 0 8px !important;
+        padding: 0 20px;
+        font-size: 18px;
+    }
+
+    .actionSheetMenuItem {
+        min-height: 56px;
+        padding: 0 8px;
+    }
+
+    .actionSheetMenuItem:has(.check:not([style])) {
+        background: rgba(0, 164, 220, 0.2);
+    }
+
+    .layout-mobile & {
+        position: fixed;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        max-width: none;
+        padding-bottom: env(safe-area-inset-bottom, 0);
+        border-radius: 16px 16px 0 0 !important;
+    }
+
+    .layout-desktop & {
+        position: fixed;
+        right: 24px;
+        bottom: 100px;
+        width: 360px;
+    }
+
+    @media (orientation: landscape) and (max-height: 500px) {
+        .layout-mobile & {
+            right: auto;
+            bottom: auto;
+            left: auto;
+            width: 480px;
+            max-width: 90%;
+            max-height: 100%;
+            padding: 0;
+            border-radius: 12px !important;
+        }
+
+        .actionSheetTitle {
+            margin: 8px 0 4px !important;
+        }
+
+        .actionSheetMenuItem {
+            min-height: 48px;
+        }
+
+        .actionsheetListItemBody {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .actionSheetItemText {
+            flex: none;
+        }
+    }
 }

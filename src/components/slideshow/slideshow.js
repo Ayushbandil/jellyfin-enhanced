@@ -141,17 +141,18 @@ function getScreenImageUrl(item) {
 /** The names of the qualities, in the order of the menu. */
 const QUALITY_NAMES = {
     [Quality.Auto]: { name: 'Auto', details: 'GalleryQualityAutoHelp' },
-    [Quality.P1080F60]: { name: 'GalleryQuality1080p60', details: 'GalleryQuality1080p60Help' },
-    [Quality.P1080F30]: { name: 'GalleryQuality1080p30', details: 'GalleryQuality1080p30Help' },
-    [Quality.P720F30]: { name: 'GalleryQuality720p30', details: 'GalleryQuality720p30Help' },
+    [Quality.P1080F60]: { name: 'GalleryQuality1080p60', shortName: '1080p 60', details: 'GalleryQuality1080p60Help' },
+    [Quality.P1080F30]: { name: 'GalleryQuality1080p30', shortName: '1080p 30', details: 'GalleryQuality1080p30Help' },
+    [Quality.P720F30]: { name: 'GalleryQuality720p30', shortName: '720p', details: 'GalleryQuality720p30Help' },
     [Quality.Original]: { name: 'GalleryOriginal', details: 'GalleryOriginalHelp' }
 };
 
 function getQualityLabel() {
     const quality = getQuality();
-    const name = globalize.translate(QUALITY_NAMES[quality].name);
+    const { name, shortName } = QUALITY_NAMES[quality];
+    const label = shortName || globalize.translate(name);
     // Show that Auto had to give in
-    return quality === Quality.Auto && getActiveQuality() === Quality.P720F30 ? `${name} (720p)` : name;
+    return quality === Quality.Auto && getActiveQuality() === Quality.P720F30 ? `${label} · 720p` : label;
 }
 
 function isVideo(item) {
@@ -169,7 +170,7 @@ function isVideo(item) {
 function getIcon(icon, cssClass, canFocus, autoFocus, title) {
     const tabIndex = canFocus ? '' : ' tabindex="-1"';
     autoFocus = autoFocus ? ' autofocus' : '';
-    title = title ? ` title="${globalize.translate(title)}"` : '';
+    title = title ? ` title="${globalize.translate(title)}" aria-label="${globalize.translate(title)}"` : '';
     return '<button is="paper-icon-button-light" class="autoSize ' + cssClass + '"' + tabIndex + autoFocus + title + '><span class="material-icons slideshowButtonIcon ' + icon + '" aria-hidden="true"></span></button>';
 }
 
@@ -207,6 +208,12 @@ export default function (options) {
     let isSeeking = false;
     /** Whether the menu of the qualities is open. */
     let isMenuOpen = false;
+    /** ID of the timeout that shows the OSD when a video keeps loading. */
+    let loadingTimeout;
+    /** Whether the current video had already failed at the last update. */
+    let wasFailed = false;
+    /** Elements that are being hidden. */
+    const hidingElements = new WeakSet();
 
     /**
      * Creates the HTML markup for the dialog and the OSD.
@@ -231,49 +238,27 @@ export default function (options) {
         html += '<div class="slideshowSwiperContainer"><div class="swiper-wrapper"></div></div>';
 
         if (slideshowOptions.interactive && !layoutManager.tv) {
-            const actionButtonsOnTop = layoutManager.mobile;
+            html += getIcon('keyboard_arrow_left', 'btnSlideshowPrevious slideshowButton hide-mouse-idle-tv', true, false, 'Previous');
+            html += getIcon('keyboard_arrow_right', 'btnSlideshowNext slideshowButton hide-mouse-idle-tv', true, false, 'Next');
 
-            html += getIcon('keyboard_arrow_left', 'btnSlideshowPrevious slideshowButton hide-mouse-idle-tv', false);
-            html += getIcon('keyboard_arrow_right', 'btnSlideshowNext slideshowButton hide-mouse-idle-tv', false);
-
-            html += '<div class="topActionButtons">';
-            if (actionButtonsOnTop) {
-                html += getIcon('play_arrow', 'btnSlideshowPause slideshowButton', true);
-
-                if (appHost.supports(AppFeature.FileDownload) && slideshowOptions.user?.Policy.EnableContentDownloading) {
-                    html += getIcon('file_download', 'btnDownload slideshowButton', true);
-                }
-                if (appHost.supports(AppFeature.Sharing)) {
-                    html += getIcon('share', 'btnShare slideshowButton', true);
-                }
-                if (screenfull.isEnabled) {
-                    html += getIcon('fullscreen', 'btnFullscreen', true);
-                    html += getIcon('fullscreen_exit', 'btnFullscreenExit hide', true);
-                }
+            html += '<div class="slideshowTopBar">';
+            html += getIcon('close', 'slideshowButton btnSlideshowExit hide-mouse-idle-tv', true, false, 'ButtonClose');
+            html += '<span class="slideshowCounter" dir="ltr"></span>';
+            html += getIcon('slideshow', 'btnSlideshowPause slideshowButton', true, true, 'GalleryStartSlideshow');
+            if (appHost.supports(AppFeature.Sharing)) {
+                html += getIcon('share', 'btnShare slideshowButton', true, false, 'Share');
+            }
+            if (appHost.supports(AppFeature.FileDownload) && slideshowOptions.user?.Policy.EnableContentDownloading) {
+                html += getIcon('file_download', 'btnDownload slideshowButton', true, false, 'Download');
+            }
+            if (screenfull.isEnabled) {
+                html += getIcon('fullscreen', 'btnFullscreen slideshowButton', true, false, 'Fullscreen');
+                html += getIcon('fullscreen_exit', 'btnFullscreenExit slideshowButton hide', true, false, 'ExitFullscreen');
             }
             if (!slideshowOptions.slides) {
                 html += getIcon('info_outline', 'btnSlideshowInfo slideshowButton', true, false, 'ButtonInfo');
             }
-            html += getIcon('close', 'slideshowButton btnSlideshowExit hide-mouse-idle-tv', false);
             html += '</div>';
-
-            if (!actionButtonsOnTop) {
-                html += '<div class="slideshowBottomBar hide">';
-
-                html += getIcon('play_arrow', 'btnSlideshowPause slideshowButton', true, true);
-                if (appHost.supports(AppFeature.FileDownload) && slideshowOptions?.user.Policy.EnableContentDownloading) {
-                    html += getIcon('file_download', 'btnDownload slideshowButton', true);
-                }
-                if (appHost.supports(AppFeature.Sharing)) {
-                    html += getIcon('share', 'btnShare slideshowButton', true);
-                }
-                if (screenfull.isEnabled) {
-                    html += getIcon('fullscreen', 'btnFullscreen', true);
-                    html += getIcon('fullscreen_exit', 'btnFullscreenExit hide', true);
-                }
-
-                html += '</div>';
-            }
 
             if (hasVideos()) html += getVideoControlsHtml();
         } else {
@@ -325,6 +310,7 @@ export default function (options) {
         }
 
         if (dialog.querySelector('.galleryVideoControls')) initVideo();
+        if (dialog.querySelector('.slideshowTopBar')) initTaps();
 
         setUserScalable(true);
 
@@ -343,8 +329,7 @@ export default function (options) {
         loadSwiper(dialog, options);
 
         if (layoutManager.desktop) {
-            const topActionButtons = dialog.querySelector('.topActionButtons');
-            if (topActionButtons) topActionButtons.classList.add('hide');
+            dialog.querySelector('.slideshowTopBar')?.classList.add('hide');
         }
 
         const btnSlideshowPrevious = dialog.querySelector('.btnSlideshowPrevious');
@@ -361,22 +346,33 @@ export default function (options) {
         return currentOptions.items?.[swiperInstance?.activeIndex ?? currentOptions.startIndex ?? 0];
     }
 
-    /** Generates the controls that are shown below videos. */
+    /** Shows the position in the folder, and the buttons for this type of item. */
+    function updateTopBar() {
+        const counter = dialog?.querySelector('.slideshowCounter');
+        if (!counter) return;
+
+        const count = (currentOptions.slides || currentOptions.items).length;
+        counter.textContent = count > 1 ? `${(swiperInstance?.activeIndex ?? currentOptions.startIndex ?? 0) + 1} / ${count}` : '';
+        // Videos have their own play button
+        dialog.querySelector('.btnSlideshowPause').classList.toggle('hide', !!galleryVideo && isVideo(getCurrentItem()));
+    }
+
+    /** Generates the controls that are shown on top of videos. */
     function getVideoControlsHtml() {
-        let html = '<div class="galleryVideoControls hide">';
+        let html = '<div class="galleryVideoControls hide"><div class="galleryVideoBottom">';
+        html += '<button type="button" class="btnGalleryPlay"><span class="material-icons pause" aria-hidden="true"></span></button>';
         html += '<div class="galleryVideoPosition">';
         html += '<span class="galleryVideoTime">0:00</span>';
         html += `<input type="range" class="galleryVideoSlider swiper-no-swiping" min="0" max="1000" value="0" step="1" aria-label="${globalize.translate('GalleryPosition')}">`;
         html += '<span class="galleryVideoDuration"></span>';
         html += '</div>';
         html += '<div class="galleryVideoOptions">';
-        html += '<button type="button" class="galleryChip btnGalleryQuality"></button>';
-        html += `<button type="button" class="galleryChip btnGalleryAutoNext">${globalize.translate('GalleryAutoNext')}</button>`;
+        html += '<button type="button" class="galleryChip btnGalleryQuality"><span class="galleryChipLabel"><span class="material-icons settings" aria-hidden="true"></span><span class="galleryQualityName"></span></span></button>';
+        html += `<button type="button" role="switch" class="galleryChip btnGalleryAutoNext"><span class="galleryChipLabel">${globalize.translate('GalleryAutoNext')}<span class="gallerySwitch" aria-hidden="true"></span></span></button>`;
         if (canOpenInExternalPlayer()) {
-            html += `<button type="button" class="galleryChip galleryChip-vlc btnGalleryVlc">${globalize.translate('GalleryOpenInVlc')}</button>`;
+            html += `<button type="button" class="galleryChip galleryChip-vlc btnGalleryVlc"><span class="galleryChipLabel">${globalize.translate('GalleryOpenInVlc')}</span></button>`;
         }
-        html += '</div></div>';
-        html += '<button type="button" class="btnGalleryPlay hide"><span class="material-icons play_arrow" aria-hidden="true"></span></button>';
+        html += '</div></div></div>';
         html += '<div class="galleryVideoMessage hide" role="status"></div>';
         return html;
     }
@@ -409,27 +405,35 @@ export default function (options) {
         }));
 
         dialog.querySelector('.btnGalleryVlc')?.addEventListener('click', openInExternalPlayer);
+    }
 
+    /** A tap on the picture shows or hides the controls. A click with the mouse plays or pauses a video. */
+    function initTaps() {
         const swiperContainer = dialog.querySelector('.slideshowSwiperContainer');
-        let wereControlsHidden = false;
+        let wasOsdHidden = false;
         swiperContainer.addEventListener('pointerdown', () => {
-            wereControlsHidden = dialog.querySelector('.galleryVideoControls').classList.contains('hide');
+            const topBar = dialog.querySelector('.slideshowTopBar');
+            wasOsdHidden = topBar.classList.contains('hide') || hidingElements.has(topBar);
         });
         swiperContainer.addEventListener('click', e => {
-            if (!galleryVideo.item || !e.target.closest('.swiper-slide-active')) return;
+            // The second tap of a double tap zooms
+            if (e.detail > 1 && !galleryVideo?.item) return;
 
-            showOsd();
-            // On touch screens, the first tap only shows the controls
-            if (e.pointerType === 'touch' && wereControlsHidden) return;
-            galleryVideo.togglePlay();
+            if (e.pointerType === 'touch') {
+                if (wasOsdHidden) showOsd();
+                else hideOsd(true);
+            } else if (galleryVideo?.item) {
+                showOsd();
+                galleryVideo.togglePlay();
+            }
         });
     }
 
-    function showQualityMenu(e) {
+    function showQualityMenu() {
         isMenuOpen = true;
         actionsheet.show({
-            title: globalize.translate('Quality'),
-            positionTo: e.currentTarget || e.target,
+            title: globalize.translate('GalleryVideoQuality'),
+            dialogClass: 'galleryQualityMenu',
             items: Object.entries(QUALITY_NAMES).map(([ id, { name, details } ]) => ({
                 id,
                 name: globalize.translate(name),
@@ -459,26 +463,49 @@ export default function (options) {
 
         if (!isSeeking) slider.value = duration ? Math.round(time / duration * 1000) : 0;
         slider.style.setProperty('--position', `${slider.value / 10}%`);
-        dialog.querySelector('.galleryVideoTime').textContent = datetime.getDisplayRunningTime(time * TICKS_PER_SECOND);
-        dialog.querySelector('.galleryVideoDuration').textContent = datetime.getDisplayRunningTime(duration * TICKS_PER_SECOND);
+        const timeText = datetime.getDisplayRunningTime(time * TICKS_PER_SECOND);
+        const durationText = datetime.getDisplayRunningTime(duration * TICKS_PER_SECOND);
+        dialog.querySelector('.galleryVideoTime').textContent = timeText;
+        dialog.querySelector('.galleryVideoDuration').textContent = durationText;
+        slider.setAttribute('aria-valuetext', `${timeText} / ${durationText}`);
 
-        dialog.querySelector('.btnGalleryQuality').textContent = globalize.translate('GalleryQuality', getQualityLabel());
-        const btnAutoNext = dialog.querySelector('.btnGalleryAutoNext');
-        btnAutoNext.classList.toggle('galleryChip-selected', isAutoNextEnabled());
-        btnAutoNext.setAttribute('aria-pressed', isAutoNextEnabled());
-
-        if (visible) {
-            if (paused) onAutoplayStop();
-            else onAutoplayStart();
-        }
+        dialog.querySelector('.galleryQualityName').textContent = getQualityLabel();
+        dialog.querySelector('.btnGalleryQuality').setAttribute('aria-label', globalize.translate('GalleryQuality', getQualityLabel()));
+        dialog.querySelector('.btnGalleryAutoNext').setAttribute('aria-checked', isAutoNextEnabled());
 
         const btnPlay = dialog.querySelector('.btnGalleryPlay');
-        btnPlay.classList.toggle('hide', !visible || (loading && !failed) || !paused);
-        btnPlay.title = globalize.translate('Play');
+        const [ icon, title ] = getPlayButtonState(failed, paused);
+        btnPlay.classList.toggle('btnGalleryPlay-loading', loading && !failed);
+        btnPlay.firstElementChild.className = `material-icons ${icon}`;
+        btnPlay.title = globalize.translate(title);
+        btnPlay.setAttribute('aria-label', btnPlay.title);
+
+        showOsdWhenStuck(visible && loading, visible && failed);
 
         const message = dialog.querySelector('.galleryVideoMessage');
         message.classList.toggle('hide', !visible || !(loading || failed));
         message.textContent = globalize.translate(failed ? 'GalleryVideoFailed' : 'GalleryVideoLoading');
+    }
+
+    function getPlayButtonState(failed, paused) {
+        if (failed) return [ 'refresh', 'Retry' ];
+        return paused ? [ 'play_arrow', 'Play' ] : [ 'pause', 'ButtonPause' ];
+    }
+
+    /** Offers the other qualities and the other player when a video keeps loading or fails. */
+    function showOsdWhenStuck(loading, failed) {
+        if (!loading) {
+            clearTimeout(loadingTimeout);
+            loadingTimeout = null;
+        }
+        if (failed && !wasFailed) showOsd();
+        wasFailed = failed;
+
+        if (loading && !loadingTimeout) {
+            loadingTimeout = setTimeout(() => {
+                if (galleryVideo?.item && galleryVideo.loading) showOsd();
+            }, 1500);
+        }
     }
 
     /** Starts the video of the current slide, or stops the last one if this slide is a photo. */
@@ -486,6 +513,7 @@ export default function (options) {
         if (!swiperInstance) return;
 
         const item = getCurrentItem();
+        updateTopBar();
         if (!galleryVideo) return;
 
         if (!isVideo(item)) {
@@ -509,8 +537,11 @@ export default function (options) {
     }
 
     function onVideoEnded() {
-        if (!isRunning && !isAutoNextEnabled()) return;
-        if (!swiperInstance || swiperInstance.isEnd) return;
+        if (!swiperInstance || swiperInstance.isEnd || (!isRunning && !isAutoNextEnabled())) {
+            // Offer to play it again
+            showOsd();
+            return;
+        }
 
         isRunning = true;
         isAdvancing = true;
@@ -574,24 +605,28 @@ export default function (options) {
         image.src = original;
     }
 
+    function setSlideshowButton(isPlaying) {
+        const button = dialog?.querySelector('.btnSlideshowPause');
+        if (!button) return;
+
+        button.firstElementChild.classList.toggle('pause', isPlaying);
+        button.firstElementChild.classList.toggle('slideshow', !isPlaying);
+        button.title = globalize.translate(isPlaying ? 'GalleryPauseSlideshow' : 'GalleryStartSlideshow');
+        button.setAttribute('aria-label', button.title);
+    }
+
     /**
      * Handles OSD changes when the autoplay is started.
      */
     function onAutoplayStart() {
-        const btnSlideshowPause = dialog.querySelector('.btnSlideshowPause .material-icons');
-        if (btnSlideshowPause) {
-            btnSlideshowPause.classList.replace('play_arrow', 'pause');
-        }
+        setSlideshowButton(true);
     }
 
     /**
      * Handles OSD changes when the autoplay is stopped.
      */
     function onAutoplayStop() {
-        const btnSlideshowPause = dialog.querySelector('.btnSlideshowPause .material-icons');
-        if (btnSlideshowPause) {
-            btnSlideshowPause.classList.replace('pause', 'play_arrow');
-        }
+        setSlideshowButton(false);
     }
 
     /**
@@ -690,6 +725,7 @@ export default function (options) {
                     updateVideoControls();
                 }
                 if (!isAdvancing && !swiperInstance.autoplay?.running) isRunning = false;
+                updateTopBar();
             });
             swiperInstance.on('sliderFirstMove', onUserAction);
             // A swipe already changes the slide while the finger moves, so only this event follows every change
@@ -892,6 +928,8 @@ export default function (options) {
      * Closes the dialog and destroys the Swiper instance.
      */
     function onDialogClosed() {
+        clearTimeout(loadingTimeout);
+        stopHideTimer();
         galleryVideo?.destroy();
         galleryVideo = null;
         document.removeEventListener('keydown', onKeyDown, true);
@@ -916,16 +954,11 @@ export default function (options) {
      * Shows the OSD.
      */
     function showOsd() {
-        const bottom = dialog.querySelector('.slideshowBottomBar');
-        if (bottom) {
-            slideToShow(bottom, 'down');
-        }
-
         const videoControls = galleryVideo?.item && dialog.querySelector('.galleryVideoControls');
-        if (videoControls) slideToShow(videoControls, 'down');
+        if (videoControls) slideToShow(videoControls);
 
-        const topActionButtons = dialog.querySelector('.topActionButtons');
-        if (topActionButtons) slideToShow(topActionButtons, 'up');
+        const topBar = dialog.querySelector('.slideshowTopBar');
+        if (topBar) slideToShow(topBar, 'up');
 
         const left = dialog.querySelector('.btnSlideshowPrevious');
         if (left) slideToShow(left, 'left');
@@ -936,26 +969,27 @@ export default function (options) {
         startHideTimer();
     }
 
+    /** Whether the current video waits for someone, or may need another quality or player. */
+    function needsControls() {
+        return !!galleryVideo?.item && (galleryVideo.paused || galleryVideo.failed || galleryVideo.loading);
+    }
+
     /**
      * Hides the OSD.
+     * @param {boolean} [isWanted] - Whether someone asked for it, instead of the timer.
      */
-    function hideOsd() {
+    function hideOsd(isWanted = false) {
         // Keep the controls while they are needed
-        if (isSeeking || isMenuOpen || (galleryVideo?.item && (galleryVideo.paused || galleryVideo.failed))) {
+        if (isSeeking || isMenuOpen || (!isWanted && needsControls())) {
             startHideTimer();
             return;
         }
 
         const videoControls = dialog.querySelector('.galleryVideoControls');
-        if (videoControls) slideToHide(videoControls, 'down');
+        if (videoControls) slideToHide(videoControls);
 
-        const bottom = dialog.querySelector('.slideshowBottomBar');
-        if (bottom) {
-            slideToHide(bottom, 'down');
-        }
-
-        const topActionButtons = dialog.querySelector('.topActionButtons');
-        if (topActionButtons) slideToHide(topActionButtons, 'up');
+        const topBar = dialog.querySelector('.slideshowTopBar');
+        if (topBar) slideToHide(topBar, 'up');
 
         const left = dialog.querySelector('.btnSlideshowPrevious');
         if (left) slideToHide(left, 'left');
@@ -969,7 +1003,7 @@ export default function (options) {
      */
     function startHideTimer() {
         stopHideTimer();
-        hideTimeout = setTimeout(hideOsd, 3000);
+        hideTimeout = setTimeout(() => hideOsd(), 3000);
     }
 
     /**
@@ -984,13 +1018,16 @@ export default function (options) {
 
     /**
      *
-     * @param {string} hiddenPosition - Position of the hidden element compared to when it's visible ('down', 'up', 'left', 'right')
+     * @param {string} [hiddenPosition] - Position of the hidden element compared to when it's visible ('down', 'up', 'left', 'right'), or nothing to only fade
      * @param {*} fadingOut - Whether it is fading out or in
      * @param {HTMLElement} element - Element to fade.
      * @returns {Array} Array of keyframes
      */
     function keyframesSlide(hiddenPosition, fadingOut, element) {
         const visible = { transform: 'translate(0,0)', opacity: '1' };
+        // An element that only fades must not get a transform, because its children are positioned in the dialog
+        if (!hiddenPosition) return fadingOut ? [{ opacity: '1' }, { opacity: '0' }] : [{ opacity: '0' }, { opacity: '1' }];
+
         const invisible = { opacity: '.3' };
 
         if (hiddenPosition === 'up' || hiddenPosition === 'down') {
@@ -1005,9 +1042,10 @@ export default function (options) {
     /**
      * Shows the element by sliding it into view.
      * @param {HTMLElement} element - Element to show.
-     * @param {string} slideFrom - Direction to slide from ('down', 'up', 'left', 'right')
+     * @param {string} [slideFrom] - Direction to slide from ('down', 'up', 'left', 'right')
      */
     function slideToShow(element, slideFrom) {
+        hidingElements.delete(element);
         if (!element.classList.contains('hide')) {
             return;
         }
@@ -1016,7 +1054,9 @@ export default function (options) {
 
         const onFinish = function () {
             const btnSlideshowPause = element.querySelector('.btnSlideshowPause');
-            if (btnSlideshowPause) focusManager.focus(btnSlideshowPause);
+            if (btnSlideshowPause && !btnSlideshowPause.classList.contains('hide') && !element.contains(document.activeElement)) {
+                focusManager.focus(btnSlideshowPause);
+            }
         };
 
         if (!element.animate) {
@@ -1034,15 +1074,17 @@ export default function (options) {
     /**
      * Hides the element by sliding it out of view.
      * @param {HTMLElement} element - Element to hide.
-     * @param {string} slideInto - Direction to slide into ('down', 'up', 'left', 'right')
+     * @param {string} [slideInto] - Direction to slide into ('down', 'up', 'left', 'right')
      */
     function slideToHide(element, slideInto) {
-        if (element.classList.contains('hide')) {
+        if (element.classList.contains('hide') || hidingElements.has(element)) {
             return;
         }
 
+        hidingElements.add(element);
         const onFinish = function () {
-            element.classList.add('hide');
+            // It may have been shown again in the meantime
+            if (hidingElements.delete(element)) element.classList.add('hide');
         };
 
         if (!element.animate) {
