@@ -1,6 +1,6 @@
 import { AUTHORIZATION_PARAMETER } from '@jellyfin/sdk/lib/constants';
+import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
 
-import actionSheet from 'components/actionSheet/actionSheet';
 import alert from 'components/alert';
 import { appHost } from 'components/apphost';
 import confirm from 'components/confirm/confirm';
@@ -13,17 +13,13 @@ import { isDownloadableContainer } from 'utils/downloadAll';
 import { getReadableSize } from 'utils/file';
 
 import { download } from './fileDownloader';
-import { getSeparateFiles, isAndroidApp, openDownloadPage, saveSeparateFiles } from './phoneDownload';
+import { isAndroidApp, openZipPage } from './phoneDownload';
 
 /** Downloads above this size get a stronger warning. */
 const LARGE_DOWNLOAD_BYTES = 20 * 1024 * 1024 * 1024;
 
-/** Phones save a few photos and videos right away, and ask first from this size or above this number. */
-const ASK_FIRST_BYTES = 500 * 1024 * 1024;
-const ASK_FIRST_COUNT = 100;
-
 /** Longer selections do not fit in a URL. */
-const MAX_IDS_IN_URL = 50;
+const MAX_IDS_IN_URL = 200;
 
 /**
  * Checks if everything inside an item can be downloaded.
@@ -81,40 +77,8 @@ function getConfirmOptions({ FileCount, SkippedCount, TotalSize }, name) {
 }
 
 /**
- * Shows the size and asks if the download should start.
- * @returns {Promise<string|null>} 'zip', 'files', or null if the user cancels.
- */
-async function askHowToSave(info, name, separateCount) {
-    try {
-        if (!separateCount) {
-            await confirm(getConfirmOptions(info, name));
-            return 'zip';
-        }
-
-        const lines = [
-            globalize.translate(
-                info.FileCount === 1 ? 'DownloadSizeOne' : 'DownloadSize',
-                info.FileCount,
-                getReadableSize(info.TotalSize) || '0 Bytes'
-            )
-        ];
-        if (info.SkippedCount > 0) lines.push(globalize.translate('DownloadZipSkipped', info.SkippedCount));
-
-        return await actionSheet.show({
-            title: name || globalize.translate('Download'),
-            text: lines.join('. '),
-            items: [
-                { name: globalize.translate(separateCount === 1 ? 'DownloadSeparateFile' : 'DownloadSeparateFiles', separateCount), id: 'files', icon: 'photo_library' },
-                { name: globalize.translate('DownloadOneZip'), id: 'zip', icon: 'folder_zip' }
-            ]
-        }) || null;
-    } catch {
-        return null; // Cancelled
-    }
-}
-
-/**
- * Shows the size of the items and downloads them as one zip file if the user agrees.
+ * Downloads a selection. One file is downloaded as it is, several items as one zip file.
+ * Only a whole folder or library shows its size and asks first.
  * @param {object} options
  * @param {string[]} options.itemIds The items. Folders include everything inside them.
  * @param {string} options.serverId The server.
@@ -151,25 +115,31 @@ export async function downloadAsZip({ itemIds, serverId, name, mediaType }) {
         return false;
     }
 
-    loading.show();
-    const files = await getSeparateFiles(serverId, itemIds, info.FileCount, mediaType);
-    loading.hide();
-    // Photos and videos without folders. A single one never needs a question.
-    const isSmallSelection = files?.length === itemIds.length && files.every(id => itemIds.includes(id))
-        && (files.length === 1 || (files.length <= ASK_FIRST_COUNT && info.TotalSize < ASK_FIRST_BYTES));
-    const choice = isSmallSelection ? 'files' : await askHowToSave(info, name, files?.length);
-    if (!choice) return false;
-    if (isSmallSelection && files.length === 1 && !isAndroidApp()) {
-        toast(globalize.translate('DownloadStartedOne', 1, getReadableSize(info.TotalSize)));
-    }
-
-    if (choice === 'files') {
-        saveSeparateFiles(serverId, files);
+    const item = itemIds.length === 1 ? await apiClient.getItem(apiClient.getCurrentUserId(), itemIds[0]) : null;
+    if (item && !item.IsFolder && info.FileCount === 1) {
+        download([{
+            url: getLibraryApi(api).getDownloadUrl({ itemId: item.Id }),
+            itemId: item.Id,
+            serverId,
+            title: item.Name,
+            filename: item.Path?.replace(/^.*[\\/]/, '')
+        }]);
         return true;
     }
 
+    const confirmOptions = getConfirmOptions(info, name);
+    if (item) {
+        try {
+            await confirm(confirmOptions);
+        } catch {
+            return false; // Cancelled
+        }
+    } else if (!isAndroidApp()) {
+        toast(confirmOptions.text);
+    }
+
     if (isAndroidApp() && itemIds.length > MAX_IDS_IN_URL) {
-        openDownloadPage(serverId, itemIds, 'zip');
+        openZipPage(serverId, itemIds);
         return true;
     }
 
