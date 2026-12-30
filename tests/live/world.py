@@ -7,6 +7,7 @@ import os
 import secrets
 import shutil
 import stat
+import time
 
 from jellyfin import Client, sign_in, wait_for
 
@@ -96,6 +97,20 @@ class World:
                         and everything.items(parentId=self.libraries['small']), 120, 1):
             raise AssertionError('Jellyfin did not list the test movies and shows within two minutes')
 
+        if self.uploads:
+            # Uploaded now and deleted much later, see test_12_deleted.py
+            uploader = self.user('emptied', ['big'], EnableContentUploading=True)
+            for name in ('first.jpg', 'New/second.jpg'):
+                self.upload(uploader, 'Emptied', name)
+            self.uploaded_at = time.monotonic()
+
+    def upload(self, uploader, folder, name):
+        """Uploads a new photo into a folder of the big test library, and shows it there."""
+        path, item = self.new_file(name), self.id(folder)
+        state = uploader.ask('POST', '/Uploads', json_body={'FolderId': item, 'Name': name, 'Size': os.path.getsize(path), 'LastModified': 0})
+        uploader.ask('PATCH', f"/Uploads/{state['Id']}", query={'offset': 0}, data=read(path))
+        uploader.ask('POST', f'/Uploads/Folder/{item}/Show')
+
     def _make_media(self):
         photo = self.ffmpeg.photo(os.path.join(self.source, 'photo.jpg'), 'orange')
         video = self.ffmpeg.video(os.path.join(self.source, 'video.mp4'))
@@ -106,7 +121,7 @@ class World:
                      *(f'Many/IMG_{n:03}.jpg' for n in range(1, MANY + 1)),
                      'Delete/video.mp4', 'Delete/video.jpg', 'Delete/keep.jpg', 'Delete/keep.txt',
                      'Missing/here.jpg', 'Missing/gone.jpg', 'All missing/a.jpg',
-                     'Upload/old.jpg', 'Move/old.jpg', 'Track/old 1.jpg', 'Track/old 2.jpg', 'Browser/old.jpg', 'Videos only/only.mp4', 'Watched/video.mp4',
+                     'Upload/old.jpg', 'Move/old.jpg', 'Track/old 1.jpg', 'Track/old 2.jpg', 'Browser/old.jpg', 'Videos only/only.mp4', 'Watched/video.mp4', 'Becomes/video.mp4', 'Emptied/stays.jpg',
                      'Gallery/gal 1 photo.jpg', 'Gallery/gal 2 short.mp4', 'Gallery/gal 5 last.jpg',
                      'Counted/one.jpg', 'Counted/Below/two.jpg', 'Counted/Below/Deeper/three.mp4', 'Counted/Below/Deeper/notes.txt']:
             self.put(photo if path.endswith('.jpg') else video if path.endswith('.mp4') else None, os.path.join(self.master, *path.split('/')))
@@ -141,8 +156,12 @@ class World:
                 f.write(size.to_bytes(4, 'big') + b'free' + os.urandom(size - 8))
         return path
 
+    @staticmethod
+    def name(label):
+        return PREFIX + label
+
     def add_library(self, label, path, kind):
-        name = f'{PREFIX}{label}'
+        name = self.name(label)
         options = {'EnablePhotos': True, 'EnableRealtimeMonitor': False, 'EnableInternetProviders': False, 'SaveLocalMetadata': False,
                    # Nothing about the test files is looked up on the internet
                    'TypeOptions': [{'Type': t, 'MetadataFetchers': [], 'ImageFetchers': []} for t in ('Movie', 'Series', 'Season', 'Episode')],
@@ -218,6 +237,9 @@ class World:
 def remove_leftovers(admin, work, uploads, problems, is_mine, library_ids=None):
     """Removes test users, test libraries, test uploads and the test folder. Only things with the prefix of the tests."""
     attempt = lambda action: World._try(problems, action)
+    for playlist in admin.ask('GET', '/Items', query={'recursive': 'true', 'includeItemTypes': 'Playlist'})['Items']:
+        if playlist['Name'].startswith(PREFIX) and is_mine(playlist['Name']):
+            attempt(lambda: admin.ask('DELETE', f"/Items/{playlist['Id']}"))
     for user in admin.ask('GET', '/Users'):
         if user['Name'].startswith(PREFIX) and is_mine(user['Name']):
             attempt(lambda: admin.ask('DELETE', f"/Users/{user['Id']}"))

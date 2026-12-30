@@ -94,10 +94,13 @@ class Page:
             self.press(self.photos().nth(n).locator('.itemSelectionPanel'))
         return int(self.page.locator('.itemSelectionCount').inner_text())
 
-    def download_selection(self):
+    def start_download(self):
         self.press('.btnSelectionPanelOptions')
         self.page.wait_for_timeout(500)
         self.press(self.page.locator('.actionSheet [data-id="download"]'))
+
+    def download_selection(self):
+        self.start_download()
         self.page.wait_for_function("() => [...document.querySelectorAll('.dialog')].some(d => /ZIP/.test(d.innerText))")
         return self.question()
 

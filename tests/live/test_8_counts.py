@@ -1,6 +1,4 @@
 """The number on a folder is everything inside, and it is the same number wherever the folder is shown."""
-import os
-
 import world
 from browser import BrowserTest
 from jellyfin import wait_for
@@ -67,11 +65,6 @@ class Counts(BrowserTest):
         """An upload that still waits is counted right away, in every folder above it"""
         if not self.w.uploads:
             self.skipTest('Uploads are turned off on this server (UploadsPath)')
-        path = self.w.new_file('counted later.jpg')
-        with open(path, 'rb') as f:
-            data = f.read()
-        state = self.uploader.ask('POST', '/Uploads', json_body={'FolderId': self.w.id('Counted/Below'), 'Name': os.path.basename(path), 'Size': len(data), 'LastModified': 0})
-        self.uploader.ask('PATCH', f"/Uploads/{state['Id']}", query={'offset': 0}, data=data)
-        self.uploader.ask('POST', f"/Uploads/Folder/{self.w.id('Counted/Below')}/Show")
+        self.w.upload(self.uploader, 'Counted/Below', 'counted later.jpg')
         wait_for(lambda: self.count('Counted') == 4, 30)
         self.assertEqual({f: self.count(f) for f in ('Counted', 'Counted/Below', 'Counted/Below/Deeper')}, {'Counted': 4, 'Counted/Below': 3, 'Counted/Below/Deeper': 1})

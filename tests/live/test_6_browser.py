@@ -256,18 +256,15 @@ class Browser(BrowserTest):
         self.assertEqual(len(self.zip_names(download)), 7)
 
     def test_32_phone_many(self):
-        """Phone: more than 100 files are only offered as one ZIP"""
+        """Phone: more than 100 files are only saved after a question, as separate files or as one ZIP"""
         text = self.phone().open(self.many).download_all()
-        self.assertIn(f'{world.MANY} files', text)
-        self.assertIn('one ZIP file', text)
-        self.assertNotIn('separate', text)
+        self.assertRegex(text, rf'(?s){world.MANY} files.*{world.MANY} separate files.*One ZIP file')
 
     def test_33_phone_select(self):
-        """Phone: a long press starts selecting, and the photos are saved as separate files"""
+        """Phone: a long press starts selecting, and a few photos are saved as separate files without a question"""
         p = self.phone().open(self.many)
         self.assertEqual(p.select(4), 4)
-        p.download_selection()
-        p.choose('separate files')
+        p.start_download()
         self.assertEqual(len({d.suggested_filename for d in p.wait_downloads(4)}), 4)
 
     def test_34_phone_upload(self):
