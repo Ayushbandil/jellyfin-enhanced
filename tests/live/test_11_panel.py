@@ -89,3 +89,22 @@ class Panel(GalleryTest):
         p.page.wait_for_function('i => location.hash.includes(i)', arg=self.w.libraries['small'])
         p.page.wait_for_timeout(700)
         self.assertEqual(self.link(p, 'small').count(), 0, 'The menu is still open')
+
+    def test_6_inner(self):
+        """Desktop: a folder of a library inside another one shows the library that it was opened from, also after loading the page again"""
+        p, sub = self.start(), self.w.id('Trip/Sub')
+        # The same folder, from the inner library and from the outer one
+        for label, address in (('small', self.library('small')), ('big', self.library('small').replace(self.w.libraries['small'], self.w.libraries['big']))):
+            self.go(p, address)
+            if label == 'big':
+                self.tap(p, self.w.id('Trip'))
+                p.page.wait_for_selector(f'.page:not(.hide) .card[data-id="{sub}"]')
+                p.page.wait_for_timeout(900)
+            self.tap(p, sub)
+            p.page.wait_for_function('i => location.hash.includes(i)', arg=sub)
+            p.page.wait_for_timeout(900)
+            self.assertEqual(self.check(p, 256)['chosen'], [self.w.name(label)])
+            p.page.reload()
+            p.page.wait_for_selector('.page:not(.hide) .card')
+            p.page.wait_for_timeout(1500)
+            self.assertEqual(self.check(p, 256)['chosen'], [self.w.name(label)], 'After loading the page again')

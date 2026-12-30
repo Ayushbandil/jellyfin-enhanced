@@ -323,6 +323,17 @@ class Browser(BrowserTest):
         self.need_uploads()
         self.check_list(self.phone())
 
+    def test_38_phone_download_page(self):
+        """Phone: the page that saves several files needs no other file, which could be an old copy, and explains itself without a list"""
+        p = self.phone()
+        page, loaded = p.context.new_page(), []
+        page.on('request', lambda r: loaded.append(r.url.split('/')[-1]) if r.resource_type in ('script', 'stylesheet') else None)
+        page.goto(self.w.url + '/web/assets/download.html')
+        page.wait_for_timeout(500)
+        self.assertEqual(loaded, [], 'Services such as Cloudflare keep these files for hours, so an update breaks the page')
+        self.assertIn('no list of files', page.locator('#text').inner_text())
+        self.assertEqual(p.downloads, [])
+
     # The Android app
 
     def test_41_app_download(self):
