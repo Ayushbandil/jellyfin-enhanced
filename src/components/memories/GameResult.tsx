@@ -3,7 +3,8 @@ import React, { type FC } from 'react';
 
 import globalize from 'lib/globalize';
 
-import { getDayText } from './memoryText';
+import GameSmile from './GameSmile';
+import { getStoryText } from './gameText';
 import type { Game } from './useMemoryGame';
 
 const MAX_POINTS = 1000;
@@ -27,15 +28,14 @@ const GameResult: FC<GameResultProps> = ({ game, isExtra, isPending, onExtra }) 
                     {globalize.translate('MemoryGameTomorrow')}
                 </p>
             )}
+            <GameSmile game={game} />
             <ol>
-                {game.Questions.map(({ Answer }, i) => (
+                {game.Questions.map(({ Options, Answer }, i) => (
                     // A round never changes its order
                     // eslint-disable-next-line react/no-array-index-key
                     <li key={i}>
-                        <span>
-                            {Answer?.Title || (Answer?.Start ? getDayText(Answer.Start, Answer.HasDay) : globalize.translate('MemoryNoAccess'))}
-                        </span>
-                        <span>{globalize.translate('MemoryGamePoints', Answer?.Points ?? 0)}</span>
+                        <span>{Answer && getStoryText(Answer.Stories[Options ? 0 : Answer.CorrectOption])}</span>
+                        <span>{globalize.translate('MemoryGamePoints', (Answer?.Points ?? 0).toLocaleString())}</span>
                     </li>
                 ))}
             </ol>

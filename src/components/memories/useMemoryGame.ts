@@ -5,11 +5,8 @@ import globalize from 'lib/globalize';
 
 import { useRequest } from './useMemories';
 
-export interface Answer {
-    Points: number
-    Option?: number | null
-    CorrectOption?: number | null
-    Month?: string | null
+/** What is behind a photo. */
+export interface Story {
     Title?: string | null
     /** Missing if the user can't open the photo any more. */
     Start?: string | null
@@ -17,9 +14,35 @@ export interface Answer {
     ItemIds: string[]
 }
 
+export interface Answer {
+    Points: number
+    Option: number
+    CorrectOption: number
+    Stories: Story[]
+}
+
+/** One of these is there. */
+export interface Option {
+    Title?: string | null
+    Visit?: number | null
+    /** A month or a day, like 2026-12 or 2026-12-30. */
+    Date?: string | null
+    Hour?: number | null
+    Door?: string | null
+}
+
+export type Help = 'Drop' | 'Peek';
+
 export interface Question {
-    Kind: 'Trip' | 'When' | 'Zoomed'
-    Options?: string[] | null
+    Kind: 'Trip' | 'When' | 'Zoomed' | 'Day' | 'Visit' | 'Time' | 'Odd' | 'First' | 'Door'
+    PhotoCount: number
+    /** The event or place that the question is about. */
+    Subject?: string | null
+    /** Without options, the photos are the options. */
+    Options?: Option[] | null
+    Dropped?: number | null
+    Help: Help[]
+    IsAgain: boolean
     Answer?: Answer | null
 }
 
@@ -27,15 +50,13 @@ export interface Game {
     Id: string
     IsReady: boolean
     Streak: number
-    FirstMonth?: string | null
-    LastMonth?: string | null
     Questions: Question[]
 }
 
-export interface Guess {
-    Option?: number
-    Month?: string
-    Stage: number
+interface Move {
+    number: number
+    guess?: { Option: number, Stage: number }
+    help?: Help
 }
 
 const getKey = (userId: string | undefined, isExtra: boolean) => [ 'User', userId, 'MemoryGame', isExtra ? 'extra' : new Date().toDateString() ];
@@ -51,15 +72,17 @@ export const useMemoryGame = (isExtra = false) => {
     });
 };
 
-/** Answers a question, or starts another round for practice if there is no number. */
-export const useMemoryGuess = (isExtra: boolean) => {
+/** Answers a question or gets help with it. Without a move, another round for practice starts. */
+export const useMemoryMove = (isExtra: boolean) => {
     const { userId, request } = useRequest();
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (guess: { number: number, data: Guess } | null) => (guess ?
-            request<Game>('post', `/Memories/Game/${guess.number}`, { params: { extra: isExtra }, data: guess.data }) :
-            request<Game>('post', '/Memories/Game')),
-        onSuccess: (game, guess) => queryClient.setQueryData(getKey(userId, isExtra || !guess), game),
+        mutationFn: (move: Move | null) => {
+            if (!move) return request<Game>('post', '/Memories/Game');
+            const path = `/Memories/Game/${move.number}` + (move.help ? `/Help/${move.help}` : '');
+            return request<Game>('post', path, { params: { extra: isExtra }, data: move.guess });
+        },
+        onSuccess: (game, move) => queryClient.setQueryData(getKey(userId, isExtra || !move), game),
         onError: () => toast(globalize.translate('ErrorDefault'))
     });
 };

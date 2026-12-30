@@ -3,7 +3,7 @@ import React, { type FC, useCallback, useState } from 'react';
 import Loading from 'components/loading/LoadingComponent';
 import GameQuestion from 'components/memories/GameQuestion';
 import GameResult from 'components/memories/GameResult';
-import { type Guess, useMemoryGame, useMemoryGuess } from 'components/memories/useMemoryGame';
+import { type Help, useMemoryGame, useMemoryMove } from 'components/memories/useMemoryGame';
 import Page from 'components/Page';
 import globalize from 'lib/globalize';
 
@@ -13,16 +13,20 @@ import 'components/memories/memories.scss';
 const MemoryGamePage: FC = () => {
     const [ isExtra, setIsExtra ] = useState(false);
     const { data: game, isPending, isError } = useMemoryGame(isExtra);
-    const { mutate, isPending: isSending } = useMemoryGuess(isExtra);
+    const { mutate, isPending: isSending } = useMemoryMove(isExtra);
     // The answered question that is still on the screen
     const [ shown, setShown ] = useState<number>();
 
     const open = game?.Questions.findIndex(question => !question.Answer) ?? -1;
     const number = shown ?? open;
 
-    const onGuess = useCallback((data: Guess) => {
-        mutate({ number, data }, { onSuccess: () => setShown(number) });
+    const onGuess = useCallback((option: number, stage: number) => {
+        mutate({ number, guess: { Option: option, Stage: stage } }, {
+            // Choosing the next question is no answer
+            onSuccess: next => setShown(next.Questions[number].Answer ? number : undefined)
+        });
     }, [ mutate, number ]);
+    const onHelp = useCallback((help: Help) => mutate({ number, help }), [ mutate, number ]);
     const onNext = useCallback(() => setShown(undefined), []);
     const onExtra = useCallback(() => {
         mutate(null, { onSuccess: () => {
@@ -45,12 +49,13 @@ const MemoryGamePage: FC = () => {
                 )}
                 {!!game?.Questions.length && (number >= 0 ? (
                     <GameQuestion
-                        key={game.Id + number}
+                        key={game.Id + number + (game.Questions[number].Kind === 'Door')}
                         game={game}
                         number={number}
                         isExtra={isExtra}
                         isPending={isSending}
                         onGuess={onGuess}
+                        onHelp={onHelp}
                         onNext={onNext}
                     />
                 ) : (
