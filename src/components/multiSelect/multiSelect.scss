@@ -27,7 +27,7 @@
 
 .itemSelectionCount {
     vertical-align: middle;
-    margin: 0;
+    margin: 0 auto 0 0;
 }
 
 .multiSelectCheckboxOutline {
@@ -37,10 +37,6 @@
 
 .withMultiSelect {
     position: relative;
-}
-
-.btnSelectionPanelOptions {
-    margin-left: auto;
 }
 
 // The selection bar is the only menu while items are selected, and the items must not be replaced by a filter or another page.

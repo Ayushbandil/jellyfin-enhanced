@@ -74,11 +74,16 @@ export async function getSeparateFiles(serverId, itemIds, fileCount) {
 
 /** Saves files one by one. */
 export function saveSeparateFiles(serverId, ids) {
+    const libraryApi = getLibraryApi(ServerConnections.getApi(serverId));
     if (isAndroidApp()) {
+        if (ids.length === 1) {
+            shell.openUrl(libraryApi.getDownloadUrl({ itemId: ids[0] }));
+            return;
+        }
+
         openDownloadPage(serverId, ids, 'files');
         return;
     }
 
-    const libraryApi = getLibraryApi(ServerConnections.getApi(serverId));
     multiDownload(ids.map(itemId => libraryApi.getDownloadUrl({ itemId })));
 }

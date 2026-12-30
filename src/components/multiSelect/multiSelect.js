@@ -141,6 +141,40 @@ function showSelection(item, isChecked, addInitialCheck) {
     }
 }
 
+function canDownload(user) {
+    return user.Policy.EnableContentDownloading && appHost.supports(AppFeature.FileDownload);
+}
+
+/** Downloads the selected items, and keeps the selection if the user cancels. */
+async function downloadSelection(apiClient, firstItem) {
+    const itemIds = selectedItems.slice(0);
+    if (!itemIds.length) return;
+
+    let item = itemIds.length === 1 ? firstItem : undefined;
+    if (itemIds.length === 1 && !item) item = await apiClient.getItem(apiClient.getCurrentUserId(), itemIds[0]);
+
+    const isStarted = await downloadAsZip({ itemIds, serverId: apiClient.serverId(), name: item?.Name });
+    if (isStarted) hideSelections();
+}
+
+/** Shows the download button of the selection bar if the user can download. */
+async function initDownloadButton(button) {
+    const apiClient = ServerConnections.currentApiClient();
+    button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+            await downloadSelection(apiClient);
+        } catch (err) {
+            console.error('[multiSelect] failed to download the selection', err);
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    const user = await apiClient.getCurrentUser();
+    button.classList.toggle('hide', !canDownload(user));
+}
+
 function showSelectionCommands() {
     let selectionCommandsPanel = currentSelectionCommandsPanel;
 
@@ -163,12 +197,19 @@ function showSelectionCommands() {
         html += '<button is="paper-icon-button-light" class="btnCloseSelectionPanel autoSize"><span class="material-icons close" aria-hidden="true"></span></button>';
         html += '<h1 class="itemSelectionCount"></h1>';
 
+        const downloadText = globalize.translate('Download');
+        html += `<button is="paper-icon-button-light" class="btnSelectionPanelDownload autoSize hide" title="${downloadText}" aria-label="${downloadText}"><span class="material-icons file_download" aria-hidden="true"></span></button>`;
+
         const moreIcon = 'more_vert';
         html += `<button is="paper-icon-button-light" class="btnSelectionPanelOptions autoSize"><span class="material-icons ${moreIcon}" aria-hidden="true"></span></button>`;
 
         selectionCommandsPanel.innerHTML = html;
 
         selectionCommandsPanel.querySelector('.btnCloseSelectionPanel').addEventListener('click', hideSelections);
+
+        initDownloadButton(selectionCommandsPanel.querySelector('.btnSelectionPanelDownload')).catch(err => {
+            console.error('[multiSelect] failed to set up the download button', err);
+        });
 
         const btnSelectionPanelOptions = selectionCommandsPanel.querySelector('.btnSelectionPanelOptions');
 
@@ -238,7 +279,7 @@ function showMenuForSelectedItems(e) {
                 });
             }
 
-            if (user.Policy.EnableContentDownloading && appHost.supports(AppFeature.FileDownload)) {
+            if (canDownload(user)) {
                 menuItems.push({
                     name: globalize.translate('Download'),
                     id: 'download',
@@ -332,14 +373,7 @@ function showMenuForSelectedItems(e) {
                                 dispatchNeedsRefresh();
                                 break;
                             case 'download':
-                                downloadAsZip({
-                                    itemIds: items,
-                                    serverId,
-                                    name: items.length === 1 ? firstItem.Name : undefined
-                                }).then(isStarted => {
-                                    // Keep the selection if the user cancels
-                                    if (isStarted) hideSelections();
-                                });
+                                downloadSelection(apiClient, firstItem);
                                 break;
                             case 'delete':
                                 deleteItems(apiClient, items).then(dispatchNeedsRefresh);
