@@ -10,6 +10,7 @@ import { loadRecordings } from './sections/activeRecordings';
 import { loadLibraryButtons } from './sections/libraryButtons';
 import { loadLibraryTiles } from './sections/libraryTiles';
 import { loadLiveTV } from './sections/liveTv';
+import { loadMemories, unloadMemories } from './sections/memories';
 import { loadNextUp } from './sections/nextUp';
 import { loadRecentlyAdded } from './sections/recentlyAdded';
 import { loadResume } from './sections/resume';
@@ -69,10 +70,13 @@ export function loadSections(elem, apiClient, user, userSettings) {
                 const totalSectionCount = layoutManager.tv ? MAX_SECTIONS_TV : MAX_SECTIONS;
                 for (let i = 0; i < totalSectionCount; i++) {
                     html += '<div class="verticalSection section' + i + '"></div>';
+                    // Below the libraries. Everyone gets it, also with own home screen settings.
+                    if (i === 0 && !layoutManager.tv) html += '<div class="memoriesSection"></div>';
                 }
 
                 elem.innerHTML = html;
                 elem.classList.add('homeSectionsContainer');
+                loadMemories(elem.querySelector('.memoriesSection'));
 
                 const promises = getAllSectionsToShow(userSettings)
                     .map((section, index) => (
@@ -115,6 +119,7 @@ export function destroySections(elem) {
         e.getItemsHtml = null;
     }
 
+    unloadMemories(elem.querySelector('.memoriesSection'));
     elem.innerHTML = '';
 }
 

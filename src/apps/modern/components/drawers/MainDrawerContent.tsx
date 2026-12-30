@@ -1,6 +1,7 @@
 import CloudUpload from '@mui/icons-material/CloudUpload';
 import Favorite from '@mui/icons-material/Favorite';
 import Home from '@mui/icons-material/Home';
+import PhotoAlbum from '@mui/icons-material/PhotoAlbum';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Icon from '@mui/material/Icon';
@@ -86,6 +87,14 @@ const MainDrawerContent: FC<MainDrawerContentProps> = ({
                             <Favorite />
                         </ListItemIcon>
                         <ListItemText primary={globalize.translate('Favorites')} />
+                    </ListItemLink>
+                </ListItem>
+                <ListItem disablePadding>
+                    <ListItemLink to='/memories'>
+                        <ListItemIcon>
+                            <PhotoAlbum />
+                        </ListItemIcon>
+                        <ListItemText primary={globalize.translate('Memories')} />
                     </ListItemLink>
                 </ListItem>
                 {canSeeWaitingUploads(user) && (

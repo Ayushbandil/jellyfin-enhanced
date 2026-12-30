@@ -1935,7 +1935,8 @@ export class PlaybackManager {
 
         /** Gets the photos and videos of the folder that an item is in. */
         async function getGalleryItems(item, serverId, options, queryOptions) {
-            const { ItemIds, PlaylistId, IsHomeVideo, ...query } = queryOptions;
+            const { ItemIds, PlaylistId, IsHomeVideo, OnHideItem, ...query } = queryOptions;
+            options.onHideItem = OnHideItem;
             if (ItemIds || PlaylistId) {
                 const apiClient = ServerConnections.getApiClient(serverId);
                 const list = ItemIds ?

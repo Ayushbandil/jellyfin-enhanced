@@ -323,6 +323,10 @@ function refreshLibraryInfoInDrawer(user) {
     html += '<div style="height:.5em;"></div>';
     html += `<a is="emby-linkbutton" class="navMenuOption lnkMediaFolder" href="#/home"><span class="material-icons navMenuOptionIcon home" aria-hidden="true"></span><span class="navMenuOptionText">${globalize.translate('Home')}</span></a>`;
 
+    if (user.localUser) {
+        html += `<a is="emby-linkbutton" class="navMenuOption lnkMediaFolder" data-itemid="memories" href="#/memories"><span class="material-icons navMenuOptionIcon photo_album" aria-hidden="true"></span><span class="navMenuOptionText">${globalize.translate('Memories')}</span></a>`;
+    }
+
     if (user.localUser?.Policy.IsAdministrator || user.localUser?.Policy.EnableContentUploading) {
         html += `<a is="emby-linkbutton" class="navMenuOption lnkMediaFolder" data-itemid="unsynced" href="#/unsynced"><span class="material-icons navMenuOptionIcon cloud_upload" aria-hidden="true"></span><span class="navMenuOptionText">${globalize.translate('Unsynced')}</span></a>`;
     }

@@ -13,7 +13,7 @@ let timeout;
 /** Finds the picture that a card already shows, also after a tap on its name. */
 function getCardImage(element) {
     const card = element.closest('.card, .listItem') ?? element;
-    const image = card.querySelector('.cardImageContainer img, .cardScalable img, .listItemImage img');
+    const image = card.querySelector('.memoryImage, .cardImageContainer img, .cardScalable img, .listItemImage img');
     if (image?.src) return image.src;
 
     for (const container of card.querySelectorAll('.cardImageContainer, .listItemImage')) {

@@ -265,6 +265,9 @@ export default function (options) {
             if (appHost.supports(AppFeature.FileDownload) && slideshowOptions.user?.Policy.EnableContentDownloading) {
                 html += getIcon('file_download', 'btnDownload slideshowButton', true, false, 'Download');
             }
+            if (slideshowOptions.onHideItem) {
+                html += getIcon('visibility_off', 'btnHideItem slideshowButton', true, false, 'MemoryHideItem');
+            }
             if (screenfull.isEnabled) {
                 html += getIcon('fullscreen', 'btnFullscreen slideshowButton', true, false, 'Fullscreen');
                 html += getIcon('fullscreen_exit', 'btnFullscreenExit slideshowButton hide', true, false, 'ExitFullscreen');
@@ -300,6 +303,10 @@ export default function (options) {
             if (btnDownload) {
                 btnDownload.addEventListener('click', getClickHandler(download));
             }
+
+            dialog.querySelector('.btnHideItem')?.addEventListener('click', getClickHandler(() => {
+                slideshowOptions.onHideItem(getCurrentItem());
+            }));
 
             const btnShare = dialog.querySelector('.btnShare');
             if (btnShare) {
