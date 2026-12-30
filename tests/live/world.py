@@ -229,15 +229,26 @@ def remove_leftovers(admin, work, uploads, problems, is_mine, library_ids=None):
         for key in admin.ask('GET', '/Auth/Keys')['Items']:
             if (key.get('AppName') or '').startswith(PREFIX) and key['AccessToken'] != admin.token:
                 attempt(lambda: admin.ask('DELETE', '/Auth/Keys/' + key['AccessToken']))
-    media = os.path.join(work, PREFIX + 'media')
     for library in admin.ask('GET', '/Library/VirtualFolders'):
-        if not library['Name'].startswith(PREFIX) or library_ids is not None and library['ItemId'] not in library_ids:
-            continue
-        # Deleting the items first leaves nothing behind in the database. This also deletes their files, so look twice.
-        if all(is_inside(p, media) for p in library['Locations']):
-            for item in admin.ask('GET', '/Items', query={'parentId': library['ItemId'], 'fields': 'Path'})['Items']:
-                if item.get('Path') and is_inside(item['Path'], media):
-                    admin.request('DELETE', f"/Items/{item['Id']}")
-        attempt(lambda: admin.ask('DELETE', '/Library/VirtualFolders', query={'name': library['Name'], 'refreshLibrary': 'false'}))
+        if library['Name'].startswith(PREFIX) and (library_ids is None or library['ItemId'] in library_ids):
+            attempt(lambda: admin.ask('DELETE', '/Library/VirtualFolders', query={'name': library['Name'], 'refreshLibrary': 'false'}))
     if os.path.isfile(os.path.join(work, MARKER)):
         attempt(lambda: remove_tree(work))
+    # Jellyfin keeps the entries of removed libraries until the next scan, and shows them in the search. Folders take everything in them along.
+    for kind in ('Folder', 'CollectionFolder', None):
+        for item in entries(admin, work, uploads):
+            # Deleting an entry deletes its file too, so this only takes entries without one. An entry inside another one may be gone already.
+            if kind in (item['Type'], None) and not os.path.exists(item['Path']):
+                admin.request('DELETE', f"/Items/{item['Id']}")
+    left = entries(admin, work, uploads)
+    if left:
+        problems.append(f"{len(left)} entries of the tests are still in the database, such as {left[0]['Path']}")
+
+
+def entries(admin, work, uploads):
+    """What the database has about the test files and libraries, also after their files are gone."""
+    media, own_uploads = os.path.join(work, PREFIX + 'media'), os.path.join(uploads, PREFIX) if uploads else None
+    items = admin.ask('GET', '/Items', query={'recursive': 'true', 'fields': 'Path', 'enableImages': 'false', 'enableUserData': 'false'})['Items']
+    return [i for i in items if i.get('Path') and (
+        is_inside(i['Path'], media) or own_uploads and os.path.normcase(i['Path']).startswith(os.path.normcase(own_uploads))
+        or i['Type'] == 'CollectionFolder' and os.path.basename(i['Path'].replace('\\', '/')).startswith(PREFIX))]

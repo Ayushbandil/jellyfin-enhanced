@@ -34,6 +34,7 @@ It ends with `0 failed`, or with a list of what failed. `NOT TESTED` lines say w
 ## What it does to the server
 
 - It makes four libraries, some users with random passwords, and small files. All their names start with `zz-live-test-`, and all of them are removed at the end, also when a test fails or you press Ctrl+C. While it runs, people who can open every library see the test libraries.
+- It also removes the entries of the test files from Jellyfin's database, including those that an earlier run left behind, and checks that none is left. It only touches entries whose files are in the test folder or in the uploads of test users, and are already gone.
 - At the end it checks that your libraries, users and their settings are as before, and that no library has fewer items.
 - It never restarts the server and never scans all libraries. The startup test starts a second copy of the installed program with empty data on another port.
 - It stops at once if somebody is playing something. Don't start it twice at the same time.
