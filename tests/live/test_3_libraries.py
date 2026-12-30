@@ -50,7 +50,8 @@ class NestedLibraries(unittest.TestCase):
         mine = {self.all[p]['Id'] for p in INSIDE}
         self.assertEqual({i['Id'] for i in self.inner.items(recursive='true', mediaTypes='Photo,Video')}, mine)
         self.assertEqual({i['Id'] for i in self.inner.items(recursive='true', mediaTypes='Photo,Video', parentId=self.w.libraries['small'])}, mine)
-        self.assertEqual(self.nothing.items(recursive='true'), [])
+        # Jellyfin's own folders for playlists and collections can be in the list, files can't
+        self.assertEqual(self.nothing.items(recursive='true', mediaTypes='Photo,Video,Audio,Book'), [])
 
     def test_search(self):
         """Search finds the inner library's files, and nothing from outside"""
