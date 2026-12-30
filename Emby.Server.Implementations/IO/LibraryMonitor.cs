@@ -163,6 +163,8 @@ namespace Emby.Server.Implementations.IO
             {
                 StartWatchingPath(path);
             }
+
+            ReportMissingUploads();
         }
 
         private void StartWatching(BaseItem item)
@@ -367,6 +369,11 @@ namespace Emby.Server.Implementations.IO
         {
             try
             {
+                if (e is RenamedEventArgs renamed && UploadOverlay.IsUpload(renamed.OldFullPath))
+                {
+                    ReportFileSystemChanged(renamed.OldFullPath);
+                }
+
                 ReportFileSystemChanged(e.FullPath);
             }
             catch (Exception ex)
@@ -387,6 +394,12 @@ namespace Emby.Server.Implementations.IO
 
             if (IgnorePatterns.ShouldIgnore(path) || (UploadOverlay.IsUpload(path) && UploadOverlay.IsSameOrUnder(path, UploadOverlay.StagingPath)))
             {
+                return;
+            }
+
+            if (UploadOverlay.IsTopFolder(path))
+            {
+                ReportTopFolderChanged(path);
                 return;
             }
 
@@ -419,6 +432,55 @@ namespace Emby.Server.Implementations.IO
             }
 
             CreateRefresher(path);
+        }
+
+        /// <summary>
+        /// A folder of a user in uploads was added, deleted, moved or renamed as a whole. There is only one event for it, and it
+        /// belongs to no folder of a library, so report each folder that shows files from it.
+        /// </summary>
+        /// <param name="path">The path in uploads.</param>
+        private void ReportTopFolderChanged(string path)
+        {
+            if (!UploadOverlay.IsAvailable)
+            {
+                return;
+            }
+
+            var current = Directory.Exists(path) ? UploadOverlay.GetWaitingFiles(path).Select(f => f.FullName) : [];
+            ReportFoldersOfUploads(GetKnownUploads().Where(p => UploadOverlay.IsSameOrUnder(p, path)).Concat(current));
+        }
+
+        // Uploads can also be moved or deleted while nothing watches them
+        private void ReportMissingUploads()
+        {
+            if (!UploadOverlay.IsAvailable)
+            {
+                return;
+            }
+
+            try
+            {
+                ReportFoldersOfUploads(GetKnownUploads().Where(p => !File.Exists(p)));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error looking for missing uploads");
+            }
+        }
+
+        private IEnumerable<string> GetKnownUploads()
+            => _libraryManager.GetItemList(new InternalItemsQuery { IsUnsynced = true, GroupByPresentationUniqueKey = false }).Select(i => i.Path);
+
+        private void ReportFoldersOfUploads(IEnumerable<string> uploads)
+        {
+            foreach (var folder in uploads.Select(Path.GetDirectoryName).OfType<string>().Distinct().ToArray())
+            {
+                var libraryFolder = UploadOverlay.ToLibraryPath(folder);
+                if (!UploadOverlay.IsUpload(libraryFolder))
+                {
+                    ReportFileSystemChanged(libraryFolder);
+                }
+            }
         }
 
         private void CreateRefresher(string path)

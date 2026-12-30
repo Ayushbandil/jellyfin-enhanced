@@ -133,6 +133,12 @@ public static class UploadOverlay
         }
     }
 
+    /// <summary>Checks if a path is the folder of a user in uploads, or a folder directly in it that stands for a library folder.</summary>
+    /// <param name="path">The path.</param>
+    /// <returns><c>true</c> if it is.</returns>
+    public static bool IsTopFolder(string path)
+        => IsUpload(path) && path[(Base!.Length + 1)..].Count(c => c == Path.DirectorySeparatorChar) < 2;
+
     /// <summary>Maps a path in the uploads folder to the library path it stands for. Other paths are returned unchanged.</summary>
     /// <param name="path">The path.</param>
     /// <returns>The library path.</returns>

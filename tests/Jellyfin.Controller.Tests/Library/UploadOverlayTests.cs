@@ -181,6 +181,14 @@ public sealed class UploadOverlayTests : IDisposable
         Assert.True(UploadOverlay.IsUpload(Path.Combine(_uploads, "ash", "a.jpg")));
     }
 
+    [Theory]
+    [InlineData("ash", true)]
+    [InlineData("ash/Photos", true)]
+    [InlineData("ash/Photos/Trip", false)]
+    [InlineData("", false)]
+    public void IsTopFolder_OnlyUserAndLibraryFolders(string path, bool expected)
+        => Assert.Equal(expected, UploadOverlay.IsTopFolder(Path.Combine(_uploads, path.Replace('/', Path.DirectorySeparatorChar)).TrimEnd(Path.DirectorySeparatorChar)));
+
     public void Dispose()
     {
         UploadOverlay.Configure(null, _state);
