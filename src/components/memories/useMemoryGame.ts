@@ -34,7 +34,7 @@ export interface Option {
 export type Help = 'Drop' | 'Peek';
 
 export interface Question {
-    Kind: 'Trip' | 'When' | 'Zoomed' | 'Day' | 'Visit' | 'Time' | 'Odd' | 'First' | 'Door'
+    Kind: 'Trip' | 'When' | 'Zoomed' | 'Day' | 'Visit' | 'Time' | 'Odd' | 'First' | 'Door' | 'Once'
     PhotoCount: number
     /** The event or place that the question is about. */
     Subject?: string | null
