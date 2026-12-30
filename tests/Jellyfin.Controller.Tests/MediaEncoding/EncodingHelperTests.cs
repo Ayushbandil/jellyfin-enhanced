@@ -382,6 +382,23 @@ public class EncodingHelperTests
         };
     }
 
+    [Theory]
+    [InlineData(239.76f, 60f, 180)]
+    [InlineData(59.94f, 30f, 90)]
+    [InlineData(59.94f, 60f, 180)]
+    [InlineData(29.97f, null, 90)]
+    public void GetHlsVideoKeyFrameArguments_LimitedFramerate_FitsSegment(float sourceRate, float? maxRate, int expected)
+    {
+        var state = BuildState(subtitle: null, deliveryMethod: null);
+        state.VideoStream.RealFrameRate = sourceRate;
+        state.VideoStream.AverageFrameRate = sourceRate;
+        state.BaseRequest.MaxFramerate = maxRate;
+
+        var args = CreateHelper().GetHlsVideoKeyFrameArguments(state, "h264_qsv", 3, false, null);
+
+        Assert.Contains($"-g:v:0 {expected} -keyint_min:v:0 {expected}", args, StringComparison.Ordinal);
+    }
+
     private static EncodingHelper CreateHelper()
     {
         var appPaths = Mock.Of<IApplicationPaths>();

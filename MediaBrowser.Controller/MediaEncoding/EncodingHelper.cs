@@ -2043,7 +2043,8 @@ namespace MediaBrowser.Controller.MediaEncoding
                 " -force_key_frames:0 \"expr:gte(t,n_forced*{0})\"",
                 segmentLength);
 
-            var framerate = state.VideoStream?.RealFrameRate;
+            // The interval counts frames of the output, which can have fewer per second than the original.
+            var framerate = GetFramerateParam(state) ?? state.VideoStream?.RealFrameRate;
             if (framerate.HasValue)
             {
                 // This is to make sure keyframe interval is limited to our segment,
