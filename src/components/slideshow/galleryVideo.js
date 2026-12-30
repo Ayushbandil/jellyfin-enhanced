@@ -5,6 +5,7 @@
 import { ServerConnections } from 'lib/jellyfin-apiclient';
 import appSettings from 'scripts/settings/appSettings';
 
+import { StartBuffer } from './galleryBuffer';
 import { Quality, StallMonitor } from './galleryQuality';
 import { cancelPreparation, createLoader, getSavedPosition, leaveBeginning, pausePreparation, prepare, returnSource, stopEncoding, takeSource } from './galleryStream';
 
@@ -119,10 +120,14 @@ export default class GalleryVideo {
         // Counts the requests, so that late answers for an earlier video are ignored
         this.request = 0;
         this.stalls = new StallMonitor();
+        this.startBuffer = new StartBuffer(this.element, () => {
+            this.loading = this.element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
+            this.onChange();
+        });
 
         this.listeners = {
             playing: () => {
-                this.loading = false;
+                this.loading = this.startBuffer.isHolding;
                 this.started = true;
                 this.#showPicture();
                 this.#reportStart();
@@ -135,11 +140,12 @@ export default class GalleryVideo {
                 this.onChange();
             },
             canplay: () => {
-                this.loading = false;
+                this.loading = this.startBuffer.isHolding;
                 this.onChange();
             },
             seeking: () => {
                 this.stalls.cancel();
+                if (this.started && this.hls) this.startBuffer.begin();
                 if (this.preparation) leaveBeginning(this.preparation, this.element.currentTime);
             },
             pause: () => {
@@ -367,6 +373,7 @@ export default class GalleryVideo {
 
         this.hls?.destroy();
         this.hls = null;
+        this.startBuffer.reset();
         this.element.classList.remove('galleryVideo-ready');
         this.element.pause();
         this.element.removeAttribute('src');
@@ -431,6 +438,13 @@ export default class GalleryVideo {
             backBufferLength: 60
         });
         this.hls = hls;
+
+        this.startBuffer.begin();
+        hls.on(Hls.Events.FRAG_LOADED, (_event, { frag }) => {
+            const { first, end } = frag.stats.loading;
+            this.startBuffer.onPart(end - first, frag.duration);
+        });
+        hls.on(Hls.Events.FRAG_BUFFERED, () => this.startBuffer.onProgress());
 
         let recovered = false;
         hls.on(Hls.Events.ERROR, (_event, error) => {

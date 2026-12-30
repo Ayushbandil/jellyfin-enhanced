@@ -104,9 +104,12 @@ export function getParts(playlist, url, from, to) {
 async function loadBeginning(url, preparation) {
     const { files, startTime, abortController: { signal } } = preparation;
     const load = (address, type) => {
-        const file = fetch(address, { signal }).then(response => {
+        const file = fetch(address, { signal }).then(async response => {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            return response[type]();
+            const start = performance.now();
+            const data = await response[type]();
+            file.sendTime = performance.now() - start;
+            return data;
         });
         // Whoever uses the file handles the error, and the other files can still be used
         file.catch(() => { /* handled by the user of the file */ });
@@ -272,7 +275,9 @@ export function createLoader(Loader, files) {
                 const now = performance.now();
                 const size = data.byteLength ?? data.length;
                 Object.assign(this.stats, { loaded: size, total: size });
-                this.stats.loading = { start, first: now, end: now };
+                // The real time to send it shows how fast the connection is, also when it was ready before
+                const first = now - (file.sendTime || 0);
+                this.stats.loading = { start: Math.min(start, first), first, end: now };
                 callbacks.onSuccess({ url: context.url, data, code: 200 }, this.stats, context, null);
             }, () => {
                 if (this.#isActive) super.load(context, config, callbacks);
