@@ -285,7 +285,7 @@ public sealed partial class MemoryService
 
             // A festival or a party there was a visit too, so nobody knows the numbers
             var words = place.Split(' ');
-            if (_allEvents.Exists(e => !all.Contains(e) && words.All(w => MemoryFolderParser.HasWord(e.Title!, w))))
+            if (_allEvents.Exists(e => e.Title is { } title && !all.Contains(e) && words.All(w => MemoryFolderParser.HasWord(title, w))))
             {
                 return [];
             }
