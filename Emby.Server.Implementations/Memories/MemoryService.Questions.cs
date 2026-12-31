@@ -47,6 +47,7 @@ public sealed partial class MemoryService
             [MemoryQuestionKind.First] = (5, Feel.Compare, 4),
             [MemoryQuestionKind.Latest] = (6, Feel.Compare, 4),
             [MemoryQuestionKind.FirstVisit] = (2, Feel.Compare, 5),
+            [MemoryQuestionKind.Visits] = (12, Feel.Compare, 5),
             [MemoryQuestionKind.Visit] = (5, Feel.Calendar, 5),
             [MemoryQuestionKind.Year] = (7, Feel.Calendar, 6),
             [MemoryQuestionKind.When] = (5, Feel.Calendar, 6),
@@ -166,6 +167,11 @@ public sealed partial class MemoryService
             _data.Missed.Remove(missed);
             var question = missed.Question with { Result = null, Dropped = null, Peek = null, IsAgain = true };
 
+            if (question.Order is not null)
+            {
+                return question;
+            }
+
             // Dates stay in order, others move so that the place of the right one is no help
             if (question.Options is null)
             {
@@ -263,6 +269,51 @@ public sealed partial class MemoryService
                 && visits.Index().All(v => v.Item.Visit is not { } number || number == v.Index + 1)
                     ? visits
                     : [];
+        }
+
+        /// <summary>
+        /// Gets all visits to the place of an event with their numbers, also those from drives that are not connected.
+        /// Folders from the same days are one visit. There are none if the user may not see all of them or if the numbers in the titles don't fit.
+        /// </summary>
+        private List<(int Number, List<MemoryEvent> Items)> GetNumberedVisits(MemoryEvent item)
+        {
+            _allEvents ??= GetAllEvents();
+            if (GetPlace(item) is not { } place || !_viewer.Index.Places.TryGetValue(place, out var all) || !all.All(_allEvents.Contains))
+            {
+                return [];
+            }
+
+            // A festival or a party there was a visit too, so nobody knows the numbers
+            var words = place.Split(' ');
+            if (_allEvents.Exists(e => !all.Contains(e) && words.All(w => MemoryFolderParser.HasWord(e.Title!, w))))
+            {
+                return [];
+            }
+
+            var visits = new List<List<MemoryEvent>>();
+            foreach (var next in all.OrderBy(e => e.MonthIndex))
+            {
+                if (visits.Count == 0 || visits[^1][0].MonthIndex != next.MonthIndex)
+                {
+                    visits.Add([next]);
+                    continue;
+                }
+
+                // Two folders of one month are one visit only if the photos say so
+                var first = _viewer.Index.Facts[visits[^1][0].Key];
+                var second = _viewer.Index.Facts[next.Key];
+                if (first.Start is null || second.Start is null || first.Start > second.End!.Value.AddDays(2) || second.Start > first.End!.Value.AddDays(2))
+                {
+                    return [];
+                }
+
+                visits[^1].Add(next);
+            }
+
+            // Titles can start with the second visit, if there are no photos of the first one
+            var starts = visits.Index().SelectMany(v => v.Item.Where(e => e.Visit is not null).Select(e => e.Visit!.Value - v.Index)).Distinct().ToList();
+            var start = starts.Count == 0 ? 1 : starts[0];
+            return visits.Count < 2 || starts.Count > 1 || start < 1 ? [] : visits.Index().Select(v => (v.Index + start, v.Item)).ToList();
         }
 
         private string? GetPlace(MemoryEvent item)
@@ -370,6 +421,7 @@ public sealed partial class MemoryService
                     MemoryQuestionKind.Time => AskTime(),
                     MemoryQuestionKind.Visit => AskVisit(),
                     MemoryQuestionKind.FirstVisit => AskFirstVisit(),
+                    MemoryQuestionKind.Visits => AskVisits(),
                     MemoryQuestionKind.Between => AskBetween(),
                     MemoryQuestionKind.Odd => AskOdd(),
                     MemoryQuestionKind.OddYear => AskOddYear(),
@@ -600,6 +652,79 @@ public sealed partial class MemoryService
                 }
 
                 return null;
+            }
+
+            private Question? AskVisits()
+            {
+                (string Place, List<(int Number, Entry Photo)> Visits)? half = null;
+                var known = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var (_, _, item) in _choices)
+                {
+                    if (_game.GetPlace(item) is not { } place || !known.Add(place) || (half is { } other && _game.IsClash(other.Visits[0].Photo.Folder.Event!, item)))
+                    {
+                        continue;
+                    }
+
+                    var visits = GetVisitPhotos(item, half?.Visits[0].Photo);
+                    if (half is null && visits.Count >= MinOptions)
+                    {
+                        return CreateVisits([.. visits.Take(OptionCount).Select(v => (place, v.Number, v.Photo))], place);
+                    }
+
+                    if (visits.Count < 2)
+                    {
+                        continue;
+                    }
+
+                    // Two visits alone are too easy, so another place joins in
+                    if (half is not { } first)
+                    {
+                        half = (place, visits);
+                        continue;
+                    }
+
+                    return CreateVisits([.. first.Visits.Select(v => (first.Place, v.Number, v.Photo)), .. visits.Take(2).Select(v => (place, v.Number, v.Photo))], null);
+                }
+
+                return null;
+            }
+
+            /// <summary>Gets one photo of each visit in a random order. Visits together with another place are left out, because the photo could be from there.</summary>
+            private List<(int Number, Entry Photo)> GetVisitPhotos(MemoryEvent item, Entry? similar)
+            {
+                var result = new List<(int Number, Entry Photo)>();
+                foreach (var (number, items) in _game.GetNumberedVisits(item).OrderBy(v => GetOrder(FormattableString.Invariant($"visit{v.Number}"))))
+                {
+                    var entries = items.Where(e => e.Places.Count == 1 && _game._events.ContainsKey(e.Key)).SelectMany(e => _game._events[e.Key]).Where(IsSafe);
+                    if (FindPhoto(entries, similar ?? result.Select(r => r.Photo).FirstOrDefault()) is { } photo)
+                    {
+                        result.Add((number, photo));
+                    }
+                }
+
+                return result;
+            }
+
+            private Question CreateVisits(List<(string Place, int Number, Entry Photo)> visits, string? place)
+            {
+                visits = [.. visits.OrderBy(v => GetOrder("place" + v.Place)).ThenBy(v => v.Number)];
+                var photos = Shuffle(visits.ConvertAll(v => v.Photo));
+                var order = visits.ConvertAll(v => photos.IndexOf(v.Photo));
+                if (order.Index().All(o => o.Item == o.Index))
+                {
+                    // The photos start in this order, and it must not be the right one already
+                    photos = [.. photos.Skip(1), photos[0]];
+                    order = visits.ConvertAll(v => photos.IndexOf(v.Photo));
+                }
+
+                return new(MemoryQuestionKind.Visits, photos.ConvertAll(p => p.Id))
+                {
+                    EventKey = place is null ? null : visits[0].Photo.Folder.Event!.Key,
+                    Place = place,
+                    Visits = visits.ConvertAll(v => new MemoryUserData.VisitSlot(v.Photo.Folder.Event!.Key, v.Place, v.Number)),
+                    Order = order,
+                    CorrectOption = (int)(GetOrder("shown") % (ulong)photos.Count)
+                };
             }
 
             private Question? AskBetween()

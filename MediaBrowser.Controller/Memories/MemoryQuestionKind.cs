@@ -52,5 +52,8 @@ public enum MemoryQuestionKind
     Between,
 
     /// <summary>The day of a trip, counted from its first one.</summary>
-    TripDay
+    TripDay,
+
+    /// <summary>Which photo is from which visit, for all photos at once.</summary>
+    Visits
 }

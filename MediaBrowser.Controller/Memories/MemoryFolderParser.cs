@@ -183,6 +183,12 @@ public static partial class MemoryFolderParser
     public static IReadOnlyList<string> GetNames(string title)
         => [.. WordRegex().Matches(VisitRegex().Replace(title, " ")).Select(w => w.Value.ToLowerInvariant()).Where(w => w.Length > 2 && !w.All(char.IsDigit) && !_vagueWords.Contains(w))];
 
+    /// <summary>Whether a title has a word.</summary>
+    /// <param name="title">The title of an event.</param>
+    /// <param name="word">The word.</param>
+    /// <returns>True if it does, in any letter case.</returns>
+    public static bool HasWord(string title, string word) => WordRegex().Matches(title).Any(w => w.ValueSpan.Equals(word, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Whether a title says at what time of the day it was.</summary>
     /// <param name="title">The title of an event.</param>
     /// <returns>True for titles like "Sunset at the lake".</returns>
@@ -341,7 +347,7 @@ public static partial class MemoryFolderParser
     private static partial Regex TitleDateRegex();
 
     /// <summary>These are about people, so nobody visits them again.</summary>
-    [GeneratedRegex(@"\b(farewell|dinner|lunch|brunch|breakfast|potluck|wedding|engagement|reception|sangeet|mehndi|haldi|graduation|commencement|housewarming|anniversary|funeral|reunion|party|baby\s?shower)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(farewell|dinner|lunch|brunch|breakfast|potluck|wedding|engagement|reception|sangeet|mehndi|haldi|graduation|commencement|convo|convocation|housewarming|anniversary|funeral|reunion|party|baby\s?shower)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex GatheringRegex();
 
     [GeneratedRegex(@"sun\s?(rise|set)|\b(morning|midnight|night|evening|breakfast|brunch|lunch|dinner)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

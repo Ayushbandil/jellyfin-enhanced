@@ -11,6 +11,8 @@ namespace MediaBrowser.Controller.Memories;
 /// <param name="YearsAgo">How many years ago the photo was taken in this week, or null.</param>
 /// <param name="Visit">The number of this visit to the place, or null.</param>
 /// <param name="VisitCount">The number of visits to the place, or null.</param>
+/// <param name="Order">The guessed photo for each visit, or null.</param>
+/// <param name="CorrectOrder">The right photo for each visit, or null.</param>
 public sealed record MemoryAnswerDto(
     int Points,
     int Option,
@@ -19,4 +21,6 @@ public sealed record MemoryAnswerDto(
     string? Chosen = null,
     int? YearsAgo = null,
     int? Visit = null,
-    int? VisitCount = null);
+    int? VisitCount = null,
+    IReadOnlyList<int>? Order = null,
+    IReadOnlyList<int>? CorrectOrder = null);

@@ -24,6 +24,7 @@ public sealed partial class MemoryService
     private const int PointsPerStage = 1;
     private const int PointsPerHelp = 2;
     private const int ClosePoints = 3;
+    private const int PointsPerVisit = 2;
     private const int CloseDays = 31;
     private const int CloseMonths = 3;
     private const int LastStage = 4;
@@ -71,6 +72,18 @@ public sealed partial class MemoryService
         ArgumentNullException.ThrowIfNull(guess);
         return Change(user, number, key, (_, _, question) =>
         {
+            if (question.Order is { } right)
+            {
+                if (guess.Order is not { } order || !order.Order().SequenceEqual(Enumerable.Range(0, right.Count)))
+                {
+                    return null;
+                }
+
+                var count = right.Zip(order).Count(p => p.First == p.Second);
+                var isRight = count == right.Count;
+                return question with { Result = new(isRight ? MaxPoints : count * PointsPerVisit, isRight ? question.CorrectOption : -1) { Order = [.. order] } };
+            }
+
             if (guess.Option < 0 || guess.Option >= question.GetOptionCount() || guess.Option == question.Dropped)
             {
                 return null;
@@ -340,6 +353,7 @@ public sealed partial class MemoryService
                     GetSubject(q),
                     (int)(GetGameNumber(round.Id + "wording" + i) % 3) + 1,
                     q.Options?.ConvertAll(o => GetOption(q.Kind, o)),
+                    GetVisitOptions(q),
                     q.Dropped,
                     q.Result is null ? Enum.GetValues<MemoryHelpKind>().Where(h => Help(round, q, h) is not null).ToList() : [],
                     q.IsFinale,
@@ -353,7 +367,7 @@ public sealed partial class MemoryService
             if (help == MemoryHelpKind.Drop)
             {
                 var count = question.GetOptionCount();
-                return count <= MinOptions || round.Questions.Any(q => q.Dropped is not null) ? null : question with
+                return question.Order is not null || count <= MinOptions || round.Questions.Any(q => q.Dropped is not null) ? null : question with
                 {
                     Dropped = Enumerable.Range(0, count)
                         .Where(i => i != question.CorrectOption)
@@ -393,7 +407,7 @@ public sealed partial class MemoryService
                 ? GetMonthKey(other[0].Folder.Event!.MonthIndex)
                 : null;
             var photo = _viewer.Index.ById.GetValueOrDefault(question.GetAnswerPhoto());
-            var item = question.Kind is MemoryQuestionKind.Visit or MemoryQuestionKind.FirstVisit or MemoryQuestionKind.Odd or MemoryQuestionKind.OddYear ? null : photo?.Folder.Event;
+            var item = question.Kind is MemoryQuestionKind.Visit or MemoryQuestionKind.FirstVisit or MemoryQuestionKind.Visits or MemoryQuestionKind.Odd or MemoryQuestionKind.OddYear ? null : photo?.Folder.Event;
             var visits = item is null || item.Visit is not null ? [] : GetVisits(item);
             var number = item is null ? 0 : visits.IndexOf(item) + 1;
             return new(
@@ -402,9 +416,11 @@ public sealed partial class MemoryService
                 question.CorrectOption,
                 question.ItemIds.ConvertAll(GetStory),
                 isRight ? null : chosen,
-                photo is not null && IsSafe(photo) && IsThisWeek(photo.When, out var years) ? years : null,
+                question.Order is null && photo is not null && IsSafe(photo) && IsThisWeek(photo.When, out var years) ? years : null,
                 number > 0 ? number : null,
-                number > 0 ? visits.Count : null);
+                number > 0 ? visits.Count : null,
+                result.Order,
+                question.Order);
         }
 
         private static bool IsThisWeek(DateTime when, out int years)
@@ -446,6 +462,12 @@ public sealed partial class MemoryService
             return question.Place is null ? title : MemoryFolderParser.GetPlaceName(title, question.Place);
         }
 
+        /// <summary>The visits with their numbers. With several places, each has its name.</summary>
+        private List<MemoryOptionDto>? GetVisitOptions(Question question)
+            => question.Visits?.ConvertAll(v => new MemoryOptionDto(
+                Title: question.Place is not null ? null : _events.TryGetValue(v.EventKey, out var entries) ? MemoryFolderParser.GetPlaceName(entries[0].Folder.Event!.Title!, v.Place) : "?",
+                Visit: v.Number));
+
         private MemoryOptionDto GetOption(MemoryQuestionKind kind, string option)
             => kind switch
             {
@@ -471,6 +493,8 @@ public sealed partial class MemoryService
                 // Questions from an earlier version were not as careful
                 MemoryQuestionKind.Time => IsTimeSafe(photo),
                 MemoryQuestionKind.Visit => IsSafe(photo),
+                MemoryQuestionKind.Visits => question.ItemIds.TrueForAll(id => IsSafe(_viewer.Index.ById[id]))
+                    && question.Visits!.TrueForAll(v => _events.TryGetValue(v.EventKey, out var entries) && GetNumberedVisits(entries[0].Folder.Event!).Exists(n => n.Number == v.Number && n.Items.Exists(e => e.Key == v.EventKey))),
                 MemoryQuestionKind.First or MemoryQuestionKind.Latest or MemoryQuestionKind.FirstVisit or MemoryQuestionKind.OddYear => question.ItemIds.TrueForAll(id => IsSafe(_viewer.Index.ById[id])),
                 MemoryQuestionKind.When => question.Options![question.CorrectOption] == GetMonthKey(GetMonthIndex(photo.When)),
                 MemoryQuestionKind.Once => question.Options![question.CorrectOption] == GetMonthKey(photo.Folder.Event!.MonthIndex),

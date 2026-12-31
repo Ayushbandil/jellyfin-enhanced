@@ -54,6 +54,12 @@ internal sealed class MemoryUserData
         /// <summary>Gets keys of events for titles, otherwise dates or numbers.</summary>
         public List<string>? Options { get; init; }
 
+        /// <summary>Gets the visits that the photos belong to.</summary>
+        public List<VisitSlot>? Visits { get; init; }
+
+        /// <summary>Gets the number of the right photo for each visit.</summary>
+        public List<int>? Order { get; init; }
+
         /// <summary>Gets the number of photos at the start that are no option.</summary>
         public int Lead { get; init; }
 
@@ -81,5 +87,11 @@ internal sealed class MemoryUserData
         public int GetOptionCount() => Options?.Count ?? ItemIds.Count - Lead;
     }
 
-    internal sealed record Result(int Points, int Option);
+    internal sealed record VisitSlot(string EventKey, string Place, int Number);
+
+    internal sealed record Result(int Points, int Option)
+    {
+        /// <summary>Gets the guessed photo for each visit.</summary>
+        public List<int>? Order { get; init; }
+    }
 }

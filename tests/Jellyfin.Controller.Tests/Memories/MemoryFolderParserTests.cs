@@ -159,4 +159,11 @@ public class MemoryFolderParserTests
     [InlineData("IMG_20190504_120102.jpg", false)]
     public void IsForwarded_FindsPicturesFromOthers(string name, bool expected)
         => Assert.Equal(expected, MemoryFolderParser.IsForwarded(name));
+
+    [Theory]
+    [InlineData("Lake Rowena Christmas", "rowena", true)]
+    [InlineData("LAKE ROWENA", "Rowena", true)]
+    [InlineData("Lake Rowenas", "Rowena", false)]
+    public void HasWord_Title_OnlyWholeWords(string title, string word, bool expected)
+        => Assert.Equal(expected, MemoryFolderParser.HasWord(title, word));
 }

@@ -10,6 +10,7 @@ namespace MediaBrowser.Controller.Memories;
 /// <param name="Subject">The event, place or year that the question is about, or null.</param>
 /// <param name="Wording">The number of the wording, from 1 to 3.</param>
 /// <param name="Options">What to choose from. If it is null, the photos are the options.</param>
+/// <param name="Visits">The visits that the photos belong to, or null. Their order says nothing about the photos.</param>
 /// <param name="Dropped">The number of the option that was taken away.</param>
 /// <param name="Help">What help there is for this question.</param>
 /// <param name="IsFinale">Whether the photos are the ones of the questions before.</param>
@@ -23,6 +24,7 @@ public sealed record MemoryQuestionDto(
     string? Subject,
     int Wording,
     IReadOnlyList<MemoryOptionDto>? Options,
+    IReadOnlyList<MemoryOptionDto>? Visits,
     int? Dropped,
     IReadOnlyList<MemoryHelpKind> Help,
     bool IsFinale,
