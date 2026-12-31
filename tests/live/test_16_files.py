@@ -202,3 +202,52 @@ class FilePages(BrowserTest):
         page.press(row.locator('.btnPutBack'))
         self.assertTrue(wait_for(lambda: os.path.exists(os.path.join(w.master, 'Files', 'Pages', 'listed.jpg')), 20))
         self.assertEqual(Page(self, 'everything').page.locator('a[href="#/files"]').count(), 0)
+
+    def test_4_search(self):
+        """Search results follow a delete and its Undo"""
+        for phone in (False, True):
+            page = Page(self, 'page-organizer', phone)
+            page.page.goto(world.W.url + '/web/#/search?query=lookup')
+            card = page.visible('.searchResults .card').filter(has_text='lookup')
+            card.first.wait_for()
+            if not phone:
+                card.first.hover()
+            page.press(card.locator('[data-action="menu"]'))
+            page.page.wait_for_timeout(500)
+            page.press('.actionSheet [data-id="delete"]')
+            page.question()
+            page.press('.filesDialog .btnSubmit')
+            page.page.wait_for_selector('.filesNoticeButton')
+            self.assertTrue(wait_for(lambda: card.count() == 0, 10), 'The deleted photo is still in the results')
+            page.press('.filesNoticeButton')
+            self.assertTrue(wait_for(lambda: card.count() == 1, 20), 'Undo did not bring it back')
+
+    def test_5_info(self):
+        """The info page goes on with a renamed photo, and with the old name after Undo"""
+        for phone in (False, True):
+            page = Page(self, 'page-organizer', phone)
+            server = page.page.evaluate('() => ApiClient.serverId()')
+            page.page.goto(f"{world.W.url}/web/#/details?id={world.W.id('Files/Pages/info.jpg')}&serverId={server}")
+            title = lambda: ' '.join(page.visible('.itemName').all_inner_texts())
+            self.assertTrue(wait_for(lambda: 'info' in title(), 20))
+            page.press('.btnMoreCommands')
+            page.page.wait_for_timeout(500)
+            page.press('.actionSheet [data-id="renamefile"]')
+            page.question()
+            page.page.fill('.filesDialog .txtName', 'changed')
+            page.press('.filesDialog .btnSubmit')
+            page.page.wait_for_selector('.filesNoticeButton')
+            self.assertTrue(wait_for(lambda: 'changed' in title(), 15), 'The page still shows the old name')
+            page.press('.filesNoticeButton')
+            self.assertTrue(wait_for(lambda: 'info' in title(), 20), 'The page does not show the old name after Undo')
+
+    def test_6_main_folder(self):
+        """The menu of a folder that is another library too doesn't offer what can't work there"""
+        page = Page(self, 'page-organizer')
+        page.open(world.W.libraries['big'])
+        card = page.visible('.card').filter(has_text='Trip').first
+        card.wait_for()
+        card.hover()
+        page.press(card.locator('[data-action="menu"]'))
+        page.page.wait_for_timeout(700)
+        self.assertEqual(page.visible('.actionSheet').locator('[data-id="movefile"], [data-id="renamefile"], [data-id="delete"]').count(), 0)

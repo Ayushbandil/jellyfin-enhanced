@@ -49,10 +49,14 @@ class Memories(BrowserTest):
         for name, days in (('Museum', 700), ('Beach', 300)):
             month = cls.before.replace(day=1) - datetime.timedelta(days)
             cls.add('visits', f'{month:%Y-%m} Zz {name}', [f'IMG_{month:%Y%m}05_1{i}0000.jpg' for i in range(4)])
+        # Folders with nothing but a date have no title, and must not break the question
+        for days in (200, 600):
+            month = cls.before.replace(day=1) - datetime.timedelta(days)
+            cls.add('visits', f'{month:%Y-%m}', [f'IMG_{month:%Y%m}07_1{i}0000.jpg' for i in range(4)])
         w.add_library('visits', os.path.join(cls.root, 'visits'), 'homevideos')
         w.refresh('visits')
         user = w.user('visits', ['visits'])
-        if not wait_for(lambda: len(user.items(recursive='true', includeItemTypes='Photo', parentId=w.libraries['visits'])) == 20, 60):
+        if not wait_for(lambda: len(user.items(recursive='true', includeItemTypes='Photo', parentId=w.libraries['visits'])) == 28, 60):
             raise AssertionError('Jellyfin did not list the photos within a minute')
         cls.gather()
 
@@ -245,11 +249,11 @@ class Memories(BrowserTest):
         guess = lambda question: {'Option': 0, 'Stage': 0, **({'Order': list(range(question['PhotoCount']))} if question['Kind'] == 'Visits' else {})}
         def play():
             """Plays until the open question is about visits, because the kinds are random"""
-            for _ in range(40):
+            for _ in range(100):
                 questions = self.game(label='visits').json['Questions']
                 n = next((n for n, question in enumerate(questions) if not question.get('Answer')), None)
                 if n is None:
-                    self.game('POST', label='visits')
+                    self.assertEqual(self.game('POST', label='visits').status, 200)
                 elif questions[n]['Kind'] == 'Visits':
                     return n, questions[n]
                 else:

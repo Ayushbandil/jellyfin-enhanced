@@ -134,7 +134,7 @@ class World:
                      'Upload/old.jpg', 'Move/old.jpg', 'Track/old 1.jpg', 'Track/old 2.jpg', 'Browser/old.jpg', 'Videos only/only.mp4', 'Watched/video.mp4', 'Becomes/video.mp4', 'Emptied/stays.jpg',
                      'Gallery/gal 1 photo.jpg', 'Gallery/gal 2 short.mp4', 'Gallery/gal 5 last.jpg',
                      *('Files/' + n for n in ('Here/off.jpg', 'Here/app.jpg', 'Here/erased.jpg', 'Here/same.jpg', 'Here/Below/deleted.jpg', 'Here/Below/stays.jpg', 'There/same.jpg', 'There/stays.jpg',
-                                              'Rename me/inside.jpg', 'Pages/desktop.jpg', 'Pages/phone.jpg', 'Pages/listed.jpg', 'Pages/stays.jpg')),
+                                              'Rename me/inside.jpg', 'Pages/desktop.jpg', 'Pages/phone.jpg', 'Pages/listed.jpg', 'Pages/lookup.jpg', 'Pages/info.jpg', 'Pages/stays.jpg')),
                      'Counted/one.jpg', 'Counted/Below/two.jpg', 'Counted/Below/Deeper/three.mp4', 'Counted/Below/Deeper/notes.txt']:
             self.put(photo if path.endswith('.jpg') else video if path.endswith('.mp4') else None, os.path.join(self.master, *path.split('/')))
         # Browsers don't get 120 pictures per second, so the server has to convert these
