@@ -6,10 +6,11 @@ import globalize from 'lib/globalize';
 
 import GamePhoto from './GamePhoto';
 import GameScreen from './GameScreen';
+import GameSort from './GameSort';
 import { getCheer, getOptionTexts, getQuestionText, getStoryText } from './gameText';
 import { openMemory } from './openMemory';
 import { useHideMemory } from './useMemories';
-import type { Game, Help } from './useMemoryGame';
+import type { Game, Guess, Help } from './useMemoryGame';
 
 /** How large the detail is at each stage of a zoomed photo. */
 const ZOOM = [ 9, 6, 4, 2.5, 1.5 ];
@@ -31,20 +32,21 @@ interface GameQuestionProps {
     game: Game
     number: number
     isPending: boolean
-    onGuess: (option: number, stage: number) => void
+    onGuess: (guess: Guess) => void
     onHelp: (help: Help) => void
     onNext: () => void
 }
 
 const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess, onHelp, onNext }) => {
     const question = game.Questions[number];
-    const { Kind, PhotoCount, Lead, Wording, Options, Dropped, Help: helps, IsFinale, IsAgain, Answer } = question;
+    const { Kind, PhotoCount, Lead, Wording, Options, Visits, Dropped, Help: helps, IsFinale, IsAgain, Answer } = question;
     const { user } = useApi();
     const { mutate: hide, isSuccess: isHidden, isPending: isHiding } = useHideMemory();
     const photoRef = useRef<HTMLDivElement>(null);
     const [ isLoaded, setIsLoaded ] = useState(false);
     const [ image, setImage ] = useState<{ url: string, isTall: boolean }>();
     const [ stage, setStage ] = useState(0);
+    const [ order, setOrder ] = useState(() => Answer?.Order ?? Array.from({ length: PhotoCount }, (_, photo) => photo));
 
     const isZooming = Kind === 'Zoomed' && !Answer;
     useEffect(() => {
@@ -58,8 +60,9 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
         if (photo) setImage({ url: photo.src, isTall: photo.naturalHeight > photo.naturalWidth });
     }, []);
     const onOption = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
-        onGuess(Number(event.currentTarget.value), stage);
+        onGuess({ Option: Number(event.currentTarget.value), Stage: stage });
     }, [ onGuess, stage ]);
+    const onSorted = useCallback(() => onGuess({ Option: 0, Stage: 0, Order: order }), [ onGuess, order ]);
     const onDrop = useCallback(() => onHelp('Drop'), [ onHelp ]);
     const onPeek = useCallback(() => onHelp('Peek'), [ onHelp ]);
 
@@ -124,7 +127,8 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
                         />
                     </div>
                 ))}
-                {!Options && (
+                {Visits && <GameSort question={question} number={number} order={order} isDisabled={isDisabled} onChange={setOrder} onLoad={onLoad} />}
+                {!Options && !Visits && (
                     <div className='memoryGamePictures'>
                         {Array.from({ length: PhotoCount - Lead }, (_, option) => getOption(option, (
                             <>
@@ -141,13 +145,14 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
                     {Answer ? (
                         <div role='status'>
                             <p>{getCheer(question)}</p>
-                            <h1>{story && getStoryText(story)}</h1>
+                            <h1>{Visits ? getQuestionText(question) : story && getStoryText(story)}</h1>
                         </div>
                     ) : (
                         <>
                             {IsFinale && <p>{globalize.translate(`MemoryGameFinale${Wording}`)}</p>}
                             {IsAgain && <p>{globalize.translate('MemoryGameAgain')}</p>}
                             <h1>{getQuestionText(question)}</h1>
+                            {Visits && <p>{globalize.translate('MemoryGameSortHelp')}</p>}
                         </>
                     )}
                 </div>
@@ -158,7 +163,15 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
                     </div>
                 )}
 
-                {!Answer && (
+                {!Answer && Visits && (
+                    <div className='memoryGameActions'>
+                        <button type='button' className='memoryGameButton main' disabled={isDisabled} onClick={onSorted}>
+                            {globalize.translate('MemoryGameSortDone')}
+                        </button>
+                    </div>
+                )}
+
+                {!Answer && !Visits && (
                     <div className='memoryGameActions memoryGameHelp'>
                         {helps.map(help => (
                             <button key={help} type='button' disabled={isDisabled} onClick={help === 'Drop' ? onDrop : onPeek}>

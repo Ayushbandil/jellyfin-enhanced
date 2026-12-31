@@ -3,7 +3,7 @@ import React, { type FC, useCallback, useState } from 'react';
 import Loading from 'components/loading/LoadingComponent';
 import GameQuestion from 'components/memories/GameQuestion';
 import GameResult from 'components/memories/GameResult';
-import { type Help, useMemoryGame, useMemoryMove } from 'components/memories/useMemoryGame';
+import { type Guess, type Help, useMemoryGame, useMemoryMove } from 'components/memories/useMemoryGame';
 import Page from 'components/Page';
 import globalize from 'lib/globalize';
 
@@ -20,10 +20,12 @@ const MemoryGamePage: FC = () => {
     const number = shown ?? open;
     const question = game?.Questions[number]?.Key ?? '';
 
-    const onGuess = useCallback((option: number, stage: number) => {
-        mutate({ number, question, guess: { Option: option, Stage: stage } }, {
-            // Choosing the next question is no answer
-            onSuccess: next => setShown(next.Questions[number].Answer ? number : undefined)
+    const onGuess = useCallback((guess: Guess) => {
+        // Stays here when the answer arrives
+        setShown(number);
+        mutate({ number, question, guess }, {
+            onSuccess: next => setShown(next.Questions[number]?.Answer ? number : undefined),
+            onError: () => setShown(undefined)
         });
     }, [ mutate, number, question ]);
     const onHelp = useCallback((help: Help) => mutate({ number, question, help }), [ mutate, number, question ]);

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { getCheer, getOptionTexts, getQuestionText } from './gameText';
+import { getCheer, getOptionTexts, getQuestionText, getVisitText } from './gameText';
 import type { Question } from './useMemoryGame';
 
 vi.mock('lib/globalize', () => ({
@@ -58,5 +58,14 @@ describe('memories game texts', () => {
         expect(getCheer(ask({ Kind: 'Trip', Options }, { Option: 1, Points: 10, YearsAgo: 3 }))).toBe('MemoryGameYearsAgo 3 MemoryGamePoints 10');
         expect(getCheer(ask({ Kind: 'Trip', Options }, { Option: 1, Points: 10, Visit: 2, VisitCount: 4 }))).toBe('MemoryGameVisitOf 2 4 MemoryGamePoints 10');
         expect(getCheer(ask({ Kind: 'Trip', Options, IsAgain: true }, { Option: 1, Points: 10, YearsAgo: 3 }))).toBe('MemoryGameAgainRight MemoryGamePoints 10');
+    });
+
+    it('names the visits, and says how many are in the right place', () => {
+        expect([ 1, 5, 6 ].map(Visit => getVisitText({ Visit }))).toEqual([ 'MemoryGameFirstTime', 'MemoryGameFifthTime', 'MemoryGameVisitNumber 6' ]);
+        expect(getVisitText({ Title: 'Rome', Visit: 2 })).toBe('Rome, MemoryGameSecondTime');
+        expect(getQuestionText(ask({ Kind: 'Visits', Subject: 'Rome' }))).toBe('MemoryGameVisits2 Rome');
+        expect(getQuestionText(ask({ Kind: 'Visits' }))).toMatch(/^MemoryGameVisitsMatch2/);
+        expect(getCheer(ask({ Kind: 'Visits' }, { Option: -1, Points: 4, Order: [ 0, 1, 3, 2 ], CorrectOrder: [ 0, 1, 2, 3 ] })))
+            .toBe('MemoryGameSortSome 2 4 MemoryGamePoints 4');
     });
 });

@@ -36,9 +36,18 @@ export function getOptionTexts({ Kind, Options }: Pick<Question, 'Kind' | 'Optio
     ];
 }
 
+const VISITS = [ '', 'MemoryGameFirstTime', 'MemoryGameSecondTime', 'MemoryGameThirdTime', 'MemoryGameFourthTime', 'MemoryGameFifthTime' ];
+
+/** The name of a visit that a photo belongs to, with its place if there are several. */
+export function getVisitText({ Title, Visit }: Option) {
+    const text = VISITS[Visit!] ? globalize.translate(VISITS[Visit!]) : globalize.translate('MemoryGameVisitNumber', Visit!);
+    return [ Title, text ].filter(Boolean).join(', ');
+}
+
 export function getQuestionText({ Kind, Subject, Wording }: Pick<Question, 'Kind' | 'Subject' | 'Wording'>) {
-    const text = globalize.translate(`MemoryGame${Kind}${Wording}`, Subject || '');
-    return text.length > MAX_QUESTION ? globalize.translate(`MemoryGame${Kind}1`, Subject || '') : text;
+    const name = Kind === 'Visits' && !Subject ? 'VisitsMatch' : Kind;
+    const text = globalize.translate(`MemoryGame${name}${Wording}`, Subject || '');
+    return text.length > MAX_QUESTION ? globalize.translate(`MemoryGame${name}1`, Subject || '') : text;
 }
 
 /** How far off a date was. */
@@ -69,7 +78,9 @@ function getTitleMistake(title: string, month: string) {
 const getNumber = (key: string) => parseInt(key.slice(-6), 16) % 3 + 1;
 
 function getMistake({ Key, Kind, Options, Answer }: Question) {
-    const { Option: option, CorrectOption, Points, Chosen } = Answer!;
+    const { Option: option, CorrectOption, Points, Chosen, Order, CorrectOrder } = Answer!;
+    const placed = Order?.filter((photo, i) => photo === CorrectOrder?.[i]).length;
+    if (placed) return globalize.translate('MemoryGameSortSome', placed, Order!.length);
     const chosen = Options?.[option];
     const right = Options?.[CorrectOption];
     let text = '';

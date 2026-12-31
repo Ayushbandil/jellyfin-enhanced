@@ -25,6 +25,9 @@ export interface Answer {
     YearsAgo?: number | null
     Visit?: number | null
     VisitCount?: number | null
+    /** The guessed and the right photo for each visit. */
+    Order?: number[] | null
+    CorrectOrder?: number[] | null
 }
 
 /** One of these is there. */
@@ -43,7 +46,7 @@ export type Help = 'Drop' | 'Peek';
 export interface Question {
     /** Goes with every request, so that it is never for another question. */
     Key: string
-    Kind: 'Trip' | 'When' | 'Zoomed' | 'Day' | 'Visit' | 'Time' | 'Odd' | 'First' | 'Once' | 'Latest' | 'Find' | 'SameTrip' | 'OddYear' | 'Year' | 'FirstVisit' | 'Between' | 'TripDay'
+    Kind: 'Trip' | 'When' | 'Zoomed' | 'Day' | 'Visit' | 'Time' | 'Odd' | 'First' | 'Once' | 'Latest' | 'Find' | 'SameTrip' | 'OddYear' | 'Year' | 'FirstVisit' | 'Between' | 'TripDay' | 'Visits'
     PhotoCount: number
     /** The number of photos at the start that are no option. */
     Lead: number
@@ -53,6 +56,8 @@ export interface Question {
     Wording: number
     /** Without options, the photos are the options. */
     Options?: Option[] | null
+    /** The visits that the photos belong to. At the start, the photos are in no special order. */
+    Visits?: Option[] | null
     Dropped?: number | null
     Help: Help[]
     /** The photos are the ones of the questions before. */
@@ -72,10 +77,16 @@ export interface Game {
     Questions: Question[]
 }
 
+export interface Guess {
+    Option: number
+    Stage: number
+    Order?: number[]
+}
+
 interface Move {
     number: number
     question: string
-    guess?: { Option: number, Stage: number }
+    guess?: Guess
     help?: Help
 }
 
