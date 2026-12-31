@@ -217,8 +217,8 @@ class Window(Sizes, GalleryTest):
             p.page.wait_for_timeout(500)
         p.start_download()
 
-    def wait_file(self, p, count=1):
-        for _ in range(600):
+    def wait_file(self, p, count=1, seconds=120):
+        for _ in range(seconds * 5):
             if len(p.downloads) >= count:
                 break
             p.page.wait_for_timeout(200)
@@ -284,6 +284,28 @@ class Window(Sizes, GalleryTest):
     def test_32_phone_cancel(self):
         """Phone: one selected video shows its sizes and the progress, and Cancel stops the server and keeps the selection"""
         self.check_cancel(self.phone(), '720p60')
+
+    def test_33_background(self):
+        """Phone: a smaller file is saved although the page is in the background, where animations stand still"""
+        p = self.phone().open(self.w.id('Sizes'))
+        self.from_menu(p, 'size background.mp4')
+        self.choices(p)
+        self.pick_size(p, '720p30')
+        p.page.wait_for_selector(WINDOW)
+        p.page.add_style_tag(content=WINDOW + ' { animation-play-state: paused !important; }')
+        self.assertEqual(self.wait_file(p, seconds=40).suggested_filename, 'size background 720p30.mp4')
+
+    def test_34_missing(self):
+        """Phone: a video that is not on the disk right now is explained, instead of offering its sizes"""
+        p = self.phone().open(self.w.id('Sizes'))
+        item = self.item('size gone.mp4')
+        os.remove(self.path('size gone.mp4'))
+        card = p.visible(f'.page:not(.hide) .card[data-id="{item}"]').first
+        card.locator('[data-action="menu"]').first.dispatch_event('click')
+        p.page.wait_for_timeout(500)
+        p.press('.actionSheet [data-id="download"]')
+        self.assertIn('drive', p.question())
+        self.assertEqual((p.visible('.actionSheet [data-id="original"]').count(), p.downloads), (0, []))
 
     def test_41_app(self):
         """Android app (simulated): the phone's browser gets the address of the smaller file once it is ready"""

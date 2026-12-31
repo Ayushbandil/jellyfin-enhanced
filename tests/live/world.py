@@ -139,7 +139,7 @@ class World:
         # Smaller sizes are offered for these. The empty space makes them as large as real recordings.
         for size, name in (('1280x720', 'desktop'), ('720x1280', 'upright')):
             self.ffmpeg.recording(os.path.join(self.source, name + '.mp4'), size, 60, 3, RECORDED)
-        for name in ('server', 'upright', 'desktop', 'phone', 'app'):
+        for name in ('server', 'upright', 'desktop', 'phone', 'background', 'gone', 'app'):
             self.pad(self.put(os.path.join(self.source, ('upright' if name == 'upright' else 'desktop') + '.mp4'), os.path.join(self.master, 'Sizes', f'size {name}.mp4')), 5)
         self.pad(self.put(os.path.join(self.source, 'smooth 7 big.mp4'), os.path.join(self.master, 'Sizes', 'size big.mp4')), 100)
         self.put(photo, os.path.join(self.master, 'Sizes', 'size photo.jpg'))
