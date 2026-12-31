@@ -34,6 +34,14 @@ def is_inside(path, folder):
     return path != folder and path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
+def deleted_folder(path):
+    """Where Jellyfin puts deleted files of the drive that a path is on."""
+    path = os.path.realpath(path)
+    while not os.path.ismount(path):
+        path = os.path.dirname(path)
+    return os.path.join(path, 'Jellyfin Deleted')
+
+
 def remove_tree(path):
     def retry(function, name, _):
         os.chmod(name, stat.S_IWRITE)
@@ -50,6 +58,7 @@ class World:
         self.media = os.path.join(work, PREFIX + 'media')
         self.source = os.path.join(work, 'files-to-upload')
         self.master, self.films, self.shows = (os.path.join(self.media, n) for n in (PREFIX + 'master', 'films', 'shows'))
+        self.deleted = deleted_folder(work)
         self.libraries, self.users, self.passwords = {}, {}, {}
         self.uploads = self.admin.ask('GET', '/System/Configuration').get('UploadsPath') or None
 
@@ -124,6 +133,8 @@ class World:
                      'Missing/here.jpg', 'Missing/gone.jpg', 'All missing/a.jpg',
                      'Upload/old.jpg', 'Move/old.jpg', 'Track/old 1.jpg', 'Track/old 2.jpg', 'Browser/old.jpg', 'Videos only/only.mp4', 'Watched/video.mp4', 'Becomes/video.mp4', 'Emptied/stays.jpg',
                      'Gallery/gal 1 photo.jpg', 'Gallery/gal 2 short.mp4', 'Gallery/gal 5 last.jpg',
+                     *('Files/' + n for n in ('Here/off.jpg', 'Here/app.jpg', 'Here/erased.jpg', 'Here/same.jpg', 'Here/Below/deleted.jpg', 'Here/Below/stays.jpg', 'There/same.jpg', 'There/stays.jpg',
+                                              'Rename me/inside.jpg', 'Pages/desktop.jpg', 'Pages/phone.jpg', 'Pages/listed.jpg', 'Pages/stays.jpg')),
                      'Counted/one.jpg', 'Counted/Below/two.jpg', 'Counted/Below/Deeper/three.mp4', 'Counted/Below/Deeper/notes.txt']:
             self.put(photo if path.endswith('.jpg') else video if path.endswith('.mp4') else None, os.path.join(self.master, *path.split('/')))
         # Browsers don't get 120 pictures per second, so the server has to convert these
@@ -270,6 +281,11 @@ def remove_leftovers(admin, work, uploads, problems, is_mine, library_ids=None):
         for name in os.listdir(uploads):
             if name.startswith(PREFIX) and is_mine(name):
                 attempt(lambda: remove_tree(os.path.join(uploads, name)))
+    # Files that the tests deleted. Folders of real libraries and people never have the prefix.
+    for folder in {deleted_folder(work), *([os.path.join(deleted_folder(uploads), os.path.basename(uploads))] if uploads else [])}:
+        for name in os.listdir(folder) if os.path.isdir(folder) else []:
+            if name.startswith(PREFIX) and (is_mine(name) or name == PREFIX + 'master'):
+                attempt(lambda: remove_tree(os.path.join(folder, name)))
     if library_ids is None:
         for key in admin.ask('GET', '/Auth/Keys')['Items']:
             if (key.get('AppName') or '').startswith(PREFIX) and key['AccessToken'] != admin.token:

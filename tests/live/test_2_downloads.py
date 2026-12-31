@@ -117,7 +117,7 @@ class Deleting(unittest.TestCase):
     def test_delete_video(self):
         """Deleting a home video deletes only that video, not its folder"""
         w, folder = world.W, os.path.join(world.W.master, 'Delete')
-        deleter = w.user('deleter', ['big'], EnableContentDeletion=True)
+        deleter = w.user('deleter', ['big'], EnableFileDeletion=True)
         self.assertEqual(deleter.request('DELETE', f"/Items/{w.id('Delete/video.mp4')}").status, 204)
         left = tree(folder)
         self.assertNotIn('video.mp4', left)

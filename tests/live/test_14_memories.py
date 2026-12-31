@@ -42,6 +42,18 @@ class Memories(BrowserTest):
             user = w.user(label, [label])
             if not wait_for(lambda: len(user.items(recursive='true', includeItemTypes='Photo', parentId=w.libraries[label])) == files, 60):
                 raise AssertionError('Jellyfin did not list the photos within a minute')
+        # Its own library, because the visits to one place make a question of their own
+        months = [cls.before.replace(day=1) - datetime.timedelta(n) for n in (900, 500, 100)]
+        for n, month in enumerate(months):
+            cls.add('visits', f'{month:%Y-%m} Zz Lake Visit#{n + 1}', [f'IMG_{month:%Y%m}1{n}_1{i}0000.jpg' for i in range(4)])
+        for name, days in (('Museum', 700), ('Beach', 300)):
+            month = cls.before.replace(day=1) - datetime.timedelta(days)
+            cls.add('visits', f'{month:%Y-%m} Zz {name}', [f'IMG_{month:%Y%m}05_1{i}0000.jpg' for i in range(4)])
+        w.add_library('visits', os.path.join(cls.root, 'visits'), 'homevideos')
+        w.refresh('visits')
+        user = w.user('visits', ['visits'])
+        if not wait_for(lambda: len(user.items(recursive='true', includeItemTypes='Photo', parentId=w.libraries['visits'])) == 20, 60):
+            raise AssertionError('Jellyfin did not list the photos within a minute')
         cls.gather()
 
     @classmethod
@@ -187,7 +199,8 @@ class Memories(BrowserTest):
             if p.page.locator('.memoryGameResult').count():
                 break
             answered = p.page.locator('.memoryGameAnswer').count()
-            p.press(p.page.locator('.memoryGameAnswer button:last-child' if answered else '.memoryGameOption:not(:disabled)'))
+            sorting = p.page.locator('.memoryGameSort').count()
+            p.press(p.page.locator('.memoryGameAnswer button:last-child' if answered else '.memoryGamePanel .main' if sorting else '.memoryGameOption:not(:disabled)'))
             p.page.wait_for_timeout(300)
         questions = self.game().json
         points = sum(q['Answer']['Points'] for q in questions['Questions'])
@@ -226,3 +239,52 @@ class Memories(BrowserTest):
         self.assertNotIn('TypeError', p.page.locator('body').inner_text())
         p.press('.memoryGameBanner a')
         p.page.wait_for_selector('.memoryGameOption')
+
+    def test_10_visits(self):
+        """Desktop: photos of three visits to a place change places by dragging and by clicking, and every right one gives points"""
+        guess = lambda question: {'Option': 0, 'Stage': 0, **({'Order': list(range(question['PhotoCount']))} if question['Kind'] == 'Visits' else {})}
+        def play():
+            """Plays until the open question is about visits, because the kinds are random"""
+            for _ in range(40):
+                questions = self.game(label='visits').json['Questions']
+                n = next((n for n, question in enumerate(questions) if not question.get('Answer')), None)
+                if n is None:
+                    self.game('POST', label='visits')
+                elif questions[n]['Kind'] == 'Visits':
+                    return n, questions[n]
+                else:
+                    self.assertEqual(self.game('POST', f'/{n}', 'visits', json_body=guess(questions[n])).status, 200)
+        if not play():
+            self.skipTest('This version has no question about visits')
+        n, question = play()
+        self.assertEqual((question['Subject'], [v['Visit'] for v in question['Visits']], question.get('Options')), ('Zz Lake', [1, 2, 3], None))
+        self.assertNotIn('Order', str(question))
+        for order in (None, [0, 1], [0, 0, 1], [0, 1, 3]):
+            self.assertEqual(self.game('POST', f'/{n}', 'visits', json_body={'Option': 0, 'Stage': 0, 'Order': order}).status, 400)
+        p = self.desktop('visits')
+        p.page.goto(self.w.url + '/web/#/memories/game')
+        photo = lambda slot: p.page.locator(f'.memoryGameSort button.slot{slot}')
+        photo(2).wait_for()
+        p.page.wait_for_function("() => [...document.querySelectorAll('.memoryGameSort .memoryImage')].filter(i => i.naturalWidth).length === 3")
+        shown = lambda: [int(photo(slot).get_attribute('value')) for slot in range(3)]
+        middle = lambda slot: (lambda b: (b['x'] + b['width'] / 2, b['y'] + b['height'] / 2))(photo(slot).bounding_box())
+        p.page.wait_for_timeout(500)
+        self.assertEqual(shown(), [0, 1, 2])
+        p.page.mouse.move(*middle(0))
+        p.page.mouse.down()
+        p.page.mouse.move(*middle(1), steps=5)
+        p.page.mouse.move(*middle(2), steps=5)
+        p.page.mouse.up()
+        self.assertEqual(shown(), [2, 1, 0])
+        photo(0).click()
+        photo(1).click()
+        self.assertEqual(shown(), [1, 2, 0])
+        p.page.locator('.memoryGamePanel .main').click()
+        p.page.wait_for_selector('.memoryGameAnswer')
+        answer = self.game(label='visits').json['Questions'][n]['Answer']
+        right = sum(a == b for a, b in zip([1, 2, 0], answer['CorrectOrder']))
+        self.assertEqual((answer['Order'], answer['Points']), ([1, 2, 0], 10 if right == 3 else 2 * right))
+        # The photos stay where they are, each with its mark
+        self.assertEqual((shown(), p.page.locator('.memoryGameSort button.right').count()), ([1, 2, 0], right))
+        # In the order of the visits, the days are 10, 11 and 12
+        self.assertEqual([datetime.datetime.fromisoformat(answer['Stories'][i]['Start'][:10]).day for i in answer['CorrectOrder']], [10, 11, 12])
