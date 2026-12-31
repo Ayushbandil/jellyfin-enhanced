@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 
 import toast from 'components/toast/toast';
 import globalize from 'lib/globalize';
@@ -100,6 +101,7 @@ export interface Score {
 const GAME_KEY = 'MemoryGame2';
 const getKey = (userId: string | undefined) => [ 'User', userId, GAME_KEY, new Date().toDateString() ];
 const SCORES_KEY = 'MemoryScores';
+const MAX_RETRIES = 3;
 
 /** Gets the open round. */
 export const useMemoryGame = () => {
@@ -123,15 +125,30 @@ export const useMemoryScores = () => {
     });
 };
 
+/** Tries again if the server or the connection fails. Only for what changes nothing when it arrives twice. */
+const retry = async <T>(send: () => Promise<T>, count = 0): Promise<T> => {
+    try {
+        return await send();
+    } catch (error) {
+        const isRefused = isAxiosError(error) && !!error.response && error.response.status < 500;
+        if (isRefused || count >= MAX_RETRIES) throw error;
+        await new Promise(resolve => {
+            setTimeout(resolve, 400 * (count + 1));
+        });
+        return retry(send, count + 1);
+    }
+};
+
 /** Answers a question or gets help with it. Without a move, the next round starts. */
 export const useMemoryMove = () => {
     const { userId, request } = useRequest();
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (move: Move | null) => {
-            if (!move) return request<Game>('post', '/Memories/Game');
+            if (!move) return retry(() => request<Game>('post', '/Memories/Game'));
             const path = `/Memories/Game/${move.number}` + (move.help ? `/Help/${move.help}` : '') + `?key=${move.question}`;
-            return request<Game>('post', path, { data: move.guess });
+            const send = () => request<Game>('post', path, { data: move.guess });
+            return move.help ? send() : retry(send);
         },
         onSuccess: (game, move) => {
             queryClient.setQueryData(getKey(userId), game);

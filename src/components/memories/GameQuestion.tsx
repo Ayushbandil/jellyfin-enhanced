@@ -116,6 +116,7 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
             )}
         >
             <div className='memoryGameStage' ref={photoRef}>
+                {!isLoaded && <span className='memoryGameSpinner' aria-hidden='true' />}
                 {Array.from({ length: Options ? PhotoCount : Lead }, (_, photo) => (
                     <div key={photo} className='memoryGameFrame'>
                         <GamePhoto

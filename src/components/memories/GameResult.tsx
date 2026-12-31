@@ -31,8 +31,9 @@ const GameResult: FC<GameResultProps> = ({ game, isPending, onNext }) => {
                     {game.Streak > 1 && <b>{globalize.translate('MemoryGameStreak', game.Streak)}</b>}
                 </p>
                 <GameScores />
-                <button type='button' className='memoryGameButton main' disabled={isPending} onClick={onNext}>
+                <button type='button' className='memoryGameButton main' disabled={isPending} aria-busy={isPending} onClick={onNext}>
                     {globalize.translate('MemoryGameMore')}
+                    {isPending && <span className='memoryGameSpinner' aria-hidden='true' />}
                 </button>
             </div>
         </GameScreen>
