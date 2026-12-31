@@ -56,6 +56,18 @@
     }
 }
 
+.btnFavorite.isFavorite .slideshowButtonIcon {
+    color: #ff4b5c;
+}
+
+/* All buttons and the counter have to fit next to each other on a phone */
+@media (max-width: 30em) {
+    .slideshowTopBar .slideshowButton {
+        width: 40px;
+        padding: 12px 8px;
+    }
+}
+
 .btnSlideshowPrevious,
 .btnSlideshowNext {
     position: absolute;

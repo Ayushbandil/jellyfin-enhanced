@@ -8,6 +8,7 @@ import screenfull from 'screenfull';
 import { AppFeature } from 'constants/appFeature';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
 import { randomInt } from 'utils/number';
+import { queryClient } from 'utils/query/queryClient';
 
 import dialogHelper from '../dialogHelper/dialogHelper';
 import inputManager from '../../scripts/inputManager';
@@ -24,6 +25,7 @@ import { playbackManager } from '../playback/playbackmanager';
 import { appRouter } from '../router/appRouter';
 
 import actionsheet from '../actionSheet/actionSheet';
+import toast from '../toast/toast';
 import GalleryVideo, { canOpenInExternalPlayer, getActiveQuality, getQuality, isAutoNextEnabled, setAutoNextEnabled, setQuality } from './galleryVideo';
 import { Quality } from './galleryQuality';
 import { hideCurtain } from './galleryCurtain';
@@ -228,6 +230,8 @@ export default function (options) {
     let shownItem = null;
     /** Elements that are being hidden. */
     const hidingElements = new WeakSet();
+    /** Items whose heart was tapped, until the server has saved it. */
+    const changingFavorites = new WeakSet();
 
     /**
      * Creates the HTML markup for the dialog and the OSD.
@@ -259,6 +263,9 @@ export default function (options) {
             html += '<div class="slideshowTopBar">';
             html += getIcon('close', 'slideshowButton btnSlideshowExit hide-mouse-idle-tv', true, false, 'ButtonClose');
             html += '<span class="slideshowCounter" dir="ltr"></span>';
+            if (!slideshowOptions.slides) {
+                html += getIcon('favorite_border', 'btnFavorite slideshowButton', true, false, 'AddToFavorites');
+            }
             html += getIcon('slideshow', 'btnSlideshowPause slideshowButton', true, true, 'GalleryStartSlideshow');
             if (appHost.supports(AppFeature.Sharing)) {
                 html += getIcon('share', 'btnShare slideshowButton', true, false, 'Share');
@@ -299,6 +306,8 @@ export default function (options) {
             }
 
             dialog.querySelector('.btnSlideshowInfo')?.addEventListener('click', showInfo);
+
+            dialog.querySelector('.btnFavorite')?.addEventListener('click', getClickHandler(toggleFavorite));
 
             const btnDownload = dialog.querySelector('.btnDownload');
             if (btnDownload) {
@@ -377,6 +386,46 @@ export default function (options) {
         counter.textContent = count > 1 ? `${(swiperInstance?.activeIndex ?? currentOptions.startIndex ?? 0) + 1} / ${count}` : '';
         // Videos have their own play button
         dialog.querySelector('.btnSlideshowPause').classList.toggle('hide', !!galleryVideo && isVideo(getCurrentItem()));
+        updateFavorite();
+    }
+
+    /** Shows whether the current photo or video is a favorite. */
+    function updateFavorite() {
+        const button = dialog?.querySelector('.btnFavorite');
+        if (!button) return;
+
+        const isFavorite = !!getCurrentItem()?.UserData?.IsFavorite;
+        const icon = button.querySelector('.material-icons');
+        icon.classList.toggle('favorite', isFavorite);
+        icon.classList.toggle('favorite_border', !isFavorite);
+        button.classList.toggle('isFavorite', isFavorite);
+        button.setAttribute('aria-pressed', isFavorite);
+        button.title = globalize.translate(isFavorite ? 'Favorite' : 'AddToFavorites');
+        button.setAttribute('aria-label', globalize.translate('Favorite'));
+    }
+
+    /** Makes the current photo or video a favorite, or takes it back. The heart changes right away. */
+    async function toggleFavorite() {
+        const item = getCurrentItem();
+        if (!item || changingFavorites.has(item)) return;
+
+        const { UserData: before } = item;
+        const isFavorite = !before?.IsFavorite;
+        changingFavorites.add(item);
+        item.UserData = { ...before, IsFavorite: isFavorite };
+        updateFavorite();
+        try {
+            const apiClient = ServerConnections.getApiClient(item.ServerId);
+            const userId = apiClient.getCurrentUserId();
+            await apiClient.updateFavoriteStatus(userId, item.Id, isFavorite);
+            void queryClient.invalidateQueries({ queryKey: [ 'User', userId, 'Items' ] });
+        } catch (err) {
+            console.error('[slideshow] failed to change the favorite', err);
+            item.UserData = before;
+            toast(globalize.translate('ErrorDefault'));
+        }
+        changingFavorites.delete(item);
+        updateFavorite();
     }
 
     /** Generates the controls that are shown on top of videos. */
