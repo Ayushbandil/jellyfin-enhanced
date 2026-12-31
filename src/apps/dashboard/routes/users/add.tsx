@@ -25,6 +25,7 @@ import { useNavigate } from 'react-router-dom';
 type ItemsArr = {
     Name?: string | null;
     Id?: string;
+    CollectionType?: string | null;
 };
 
 const UserNew = () => {
@@ -47,6 +48,7 @@ const UserNew = () => {
         return items.map(item =>
             ({
                 Id: item.Id,
+                CollectionType: item.CollectionType,
                 Name: item.Name
             })
         );
