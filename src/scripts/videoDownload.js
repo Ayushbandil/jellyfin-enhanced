@@ -66,6 +66,23 @@ async function getOptions(apiClient, itemId) {
     }
 }
 
+/** Files of a drive that is not connected are still in the library. */
+async function isMissing(apiClient, itemId) {
+    try {
+        const info = await apiClient.ajax({
+            type: 'POST',
+            url: apiClient.getUrl('Items/Download/Zip/Info'),
+            data: new URLSearchParams({ ids: itemId }).toString(),
+            contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
+            dataType: 'json'
+        });
+        return !info.FileCount;
+    } catch (err) {
+        console.error('[videoDownload] failed to check the file', err);
+        return false;
+    }
+}
+
 async function askForSize(options) {
     try {
         return await actionSheet.show({
@@ -173,6 +190,11 @@ async function prepare(apiClient, itemId, option) {
 export async function chooseVideoSize(serverId, itemId) {
     const apiClient = ServerConnections.getApiClient(serverId);
     const options = await getOptions(apiClient, itemId);
+    if (options.length && await isMissing(apiClient, itemId)) {
+        await alert(globalize.translate('MessageDownloadFilesMissing'));
+        return { isCancelled: true };
+    }
+
     if (options.length < 2) return {};
 
     const id = await askForSize(options);
