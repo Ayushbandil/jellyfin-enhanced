@@ -18,6 +18,7 @@ These tests use a running Jellyfin server the way people do, through its web add
 | `smooth` | The gallery gets the videos nearby ready, jumps go on quickly, and converted files don't stay behind |
 | `deleted` | Waiting uploads that are deleted on the disk leave the library by themselves |
 | `memories` | Photos of this day in earlier years, who gets them, hiding and undoing, a missing drive, the guessing game, and their pages |
+| `sizes` | Downloading a video in a smaller size: what is offered, the converted file, waiting, cancelling, who is refused, and the window for it |
 
 Nothing in here depends on a certain library, user or folder. The tests ask the server what it has, and make their own libraries, users and files.
 
@@ -42,6 +43,7 @@ It ends with `0 failed`, or with a list of what failed. `NOT TESTED` lines say w
 - It also removes the entries of the test files from Jellyfin's database, including those that an earlier run left behind, and checks that none is left. It only touches entries whose files are in the test folder or in the uploads of test users, and are already gone.
 - At the end it checks that your libraries, users and their settings are as before, and that no library has fewer items.
 - It starts Jellyfin's job "Gather dates for memories", which only reads the list of files. People who can open every library can get test photos as memories until that job runs again at night. Jellyfin's own nightly job also deletes the small files with the memories of the test users.
+- It converts a few short test videos, and deletes these files from Jellyfin's cache folder (`video-downloads`) at the end.
 - It never restarts the server and never scans all libraries. The startup test starts a second copy of the installed program with empty data on another port.
 - It stops at once if somebody is playing something. Don't start it twice at the same time.
 - If the window was closed in the middle, `python tests/live/run.py --clean-up` removes what is left.

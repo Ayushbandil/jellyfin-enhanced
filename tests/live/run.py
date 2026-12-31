@@ -18,7 +18,7 @@ from jellyfin import Client, Ffmpeg, sign_in  # noqa: E402
 
 GROUPS = {'startup': 'test_1_startup', 'downloads': 'test_2_downloads', 'libraries': 'test_3_libraries', 'uploads': 'test_4_uploads',
           'unsynced': 'test_7_unsynced', 'existing': 'test_5_existing', 'browser': 'test_6_browser',
-          'counts': 'test_8_counts', 'gallery': 'test_9_gallery', 'everywhere': 'test_10_everywhere', 'panel': 'test_11_panel', 'smooth': 'test_13_smooth', 'deleted': 'test_12_deleted', 'memories': 'test_14_memories'}
+          'counts': 'test_8_counts', 'gallery': 'test_9_gallery', 'everywhere': 'test_10_everywhere', 'panel': 'test_11_panel', 'smooth': 'test_13_smooth', 'deleted': 'test_12_deleted', 'memories': 'test_14_memories', 'sizes': 'test_15_sizes'}
 SERVER_DIR = os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), 'Jellyfin', 'Server') if os.name == 'nt' else None
 
 

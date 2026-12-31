@@ -102,6 +102,16 @@ class Ffmpeg:
         self._run('-f', 'lavfi', '-i', f'color={colour}:s={size}:r={rate}', '-t', str(seconds), '-pix_fmt', 'yuv420p', path)
         return path
 
+    def recording(self, path, size, rate, seconds, date):
+        """Makes a video with sound and the date when it was recorded, as cameras do."""
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        self._run('-f', 'lavfi', '-i', f'testsrc2=s={size}:r={rate}', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', str(seconds), '-pix_fmt', 'yuv420p', '-metadata', f'creation_time={date}', path)
+        return path
+
+    def describe(self, path):
+        """What ffmpeg tells about a video, as text."""
+        return subprocess.run([self.path, '-hide_banner', '-i', path], stdin=subprocess.DEVNULL, capture_output=True).stderr.decode(errors='replace')
+
     def repeat(self, source, path, times):
         """Makes a longer video without converting it."""
         self._run('-stream_loop', str(times - 1), '-i', source, '-c', 'copy', path)

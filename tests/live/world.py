@@ -13,6 +13,7 @@ from jellyfin import Client, sign_in, wait_for
 
 PREFIX = 'zz-live-test-'
 MARKER = 'made-by-the-live-tests.txt'
+RECORDED = '2019-07-15T10:20:30.000000Z'  # When the videos in the folder Sizes were recorded
 MANY = 110  # More than the 100 files that phones save one by one
 
 W = None  # The World of this run, set by run.py
@@ -135,6 +136,14 @@ class World:
         for name, size in (('smooth 6 long.mp4', '1280x720'), ('smooth 7 big.mp4', '3840x2160')):
             short = self.ffmpeg.video(os.path.join(self.source, 'short ' + name), size=size, rate=120, seconds=2)
             self.put(self.ffmpeg.repeat(short, os.path.join(self.source, name), 30), os.path.join(self.master, 'Smooth', name))
+        # Smaller sizes are offered for these. The empty space makes them as large as real recordings.
+        for size, name in (('1280x720', 'desktop'), ('720x1280', 'upright')):
+            self.ffmpeg.recording(os.path.join(self.source, name + '.mp4'), size, 60, 3, RECORDED)
+        for name in ('server', 'upright', 'desktop', 'phone', 'app'):
+            self.pad(self.put(os.path.join(self.source, ('upright' if name == 'upright' else 'desktop') + '.mp4'), os.path.join(self.master, 'Sizes', f'size {name}.mp4')), 5)
+        self.pad(self.put(os.path.join(self.source, 'smooth 7 big.mp4'), os.path.join(self.master, 'Sizes', 'size big.mp4')), 100)
+        self.put(photo, os.path.join(self.master, 'Sizes', 'size photo.jpg'))
+        self.put(video, os.path.join(self.master, 'Sizes', 'size tiny.mp4'))
         os.makedirs(os.path.join(self.master, 'Counted', 'Empty'))
         self.put(None, os.path.join(self.master, 'Trip', 'notes.txt'))
         for path in ['Zz Test Film (2020)/Zz Test Film (2020).mp4', 'Zz Loose Film (2019).mp4']:
@@ -151,6 +160,14 @@ class World:
         with open(target, 'wb') as f:
             f.write(data + tail)
         return target
+
+    @staticmethod
+    def pad(path, megabytes):
+        """Makes a video larger with empty space, which players skip."""
+        with open(path, 'ab') as f:
+            f.write((megabytes << 20).to_bytes(4, 'big') + b'free')
+            f.truncate(f.tell() + (megabytes << 20) - 8)
+        return path
 
     def new_file(self, name, kind='photo', megabytes=0):
         """Makes a unique file to upload."""

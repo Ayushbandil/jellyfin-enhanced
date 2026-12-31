@@ -47,6 +47,12 @@ class Downloads(unittest.TestCase):
         self.assertEqual(files, self.on_disk(os.path.join(self.w.master, 'Trip')))
         self.assertIn('not photos or videos', left_out)
 
+    def test_names(self):
+        """The ZIP of a selection is named after the date and time, and the ZIP of a folder after the folder"""
+        name = lambda *paths: self.user.get('/Items/Download/Zip', ids=','.join(map(self.w.id, paths))).headers['Content-Disposition']
+        self.assertRegex(name('Trip/IMG_1.jpg', 'Trip/IMG_10.jpg'), r'filename="?Jellyfin download \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.zip')
+        self.assertRegex(name('Trip/Sub'), r'filename="?Sub\.zip')
+
     def test_libraries(self):
         """Download All works in photo, movie and show libraries"""
         for label, folder in (('films', self.w.films), ('shows', self.w.shows)):
