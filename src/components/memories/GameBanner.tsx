@@ -24,9 +24,9 @@ const GameBanner: FC<GameBannerProps> = ({ memory }) => {
 
     const answered = game.Questions.filter(question => question.Answer).length;
 
-    let text = globalize.translate('MemoryGameHelp', game.Questions.length);
-    if (answered === game.Questions.length) text = globalize.translate('MemoryGameMore');
-    else if (answered) text = globalize.translate('MemoryGameContinue', answered + 1, game.Questions.length);
+    let text = globalize.translate('MemoryGameHelp', game.Count);
+    if (answered === game.Count) text = globalize.translate('MemoryGameMore');
+    else if (answered) text = globalize.translate('MemoryGameContinue', answered + 1, game.Count);
 
     return (
         <div className='memoryGameBanner'>

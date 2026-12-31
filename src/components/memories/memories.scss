@@ -883,6 +883,70 @@
     }
 }
 
+/* One photo on top that is no option, and three below */
+.memoryGame.pair {
+    .memoryGameStage {
+        flex-direction: column;
+    }
+
+    .memoryGameFrame .memoryImage {
+        object-position: bottom;
+    }
+
+    .memoryGamePictures {
+        flex: none;
+        grid-template-columns: repeat(3, 1fr);
+        width: min(100%, 72vh);
+        margin: 0 auto;
+    }
+
+    .memoryGameCaption {
+        padding: 20px 6px 6px;
+        font-size: 12px;
+        line-height: 16px;
+    }
+}
+
+.memoryGameOptions.list {
+    grid-template-columns: 1fr;
+}
+
+.memoryGameOptions.list .memoryGameOption {
+    min-height: 48px;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+    .memoryGame.pair .memoryGameStage {
+        padding-top: 76px;
+    }
+
+    .memoryGameOptions.list {
+        gap: 6px;
+    }
+
+    .memoryGameOptions.list .memoryGameOption {
+        min-height: 44px;
+    }
+
+    .memoryGame .memoryGamePanel {
+        justify-content: flex-start;
+    }
+
+    .memoryGame .memoryGameAsk {
+        margin-top: auto;
+    }
+
+    .memoryGame h1 {
+        font-size: 20px;
+        line-height: 24px;
+    }
+}
+
+.memoryGame:not(.pair) .memoryGamePicture:nth-child(3):last-child {
+    grid-column: 1 / -1;
+    aspect-ratio: 2;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .memoryGame .memoryImage,
     .memoryGameBackground img {

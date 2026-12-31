@@ -61,8 +61,10 @@ const Photo: FC<PhotoProps> = ({ game, number, photo, story }) => {
 
 /** The photos of the round once more, to keep the ones that made someone smile. */
 const GameSmile: FC<{ game: Game }> = ({ game }) => {
-    const photos = game.Questions.flatMap(({ Options, Answer }, number) => {
-        const photo = Options ? 0 : Answer?.CorrectOption ?? 0;
+    const photos = game.Questions.flatMap(({ Options, Lead, IsFinale, Answer }, number) => {
+        // The finale has photos of the other questions
+        if (IsFinale) return [];
+        const photo = Options ? 0 : (Answer?.CorrectOption ?? 0) + Lead;
         const story = Answer?.Stories[photo];
         return story?.ItemIds.length ? [ { number, photo, story } ] : [];
     });

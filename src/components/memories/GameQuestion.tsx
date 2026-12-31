@@ -6,14 +6,14 @@ import globalize from 'lib/globalize';
 
 import GamePhoto from './GamePhoto';
 import GameScreen from './GameScreen';
-import { getCheer, getOptionText, getStoryText } from './gameText';
+import { getCheer, getOptionTexts, getQuestionText, getStoryText } from './gameText';
 import { openMemory } from './openMemory';
 import { useHideMemory } from './useMemories';
 import type { Game, Help } from './useMemoryGame';
 
 /** How large the detail is at each stage of a zoomed photo. */
 const ZOOM = [ 9, 6, 4, 2.5, 1.5 ];
-const STAGE_SECONDS = 5;
+const STAGE_SECONDS = 8;
 const HELP_COST = 2;
 
 /** Longer titles get smaller letters. */
@@ -37,7 +37,8 @@ interface GameQuestionProps {
 }
 
 const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess, onHelp, onNext }) => {
-    const { Kind, PhotoCount, Subject, Options, Dropped, Help: helps, IsAgain, Answer } = game.Questions[number];
+    const question = game.Questions[number];
+    const { Kind, PhotoCount, Lead, Wording, Options, Dropped, Help: helps, IsFinale, IsAgain, Answer } = question;
     const { user } = useApi();
     const { mutate: hide, isSuccess: isHidden, isPending: isHiding } = useHideMemory();
     const photoRef = useRef<HTMLDivElement>(null);
@@ -64,7 +65,7 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
 
     const isDisabled = isPending || !!Answer || !isLoaded;
     // With several photos, the story is about the right one
-    const story = Answer?.Stories[Options ? 0 : Answer.CorrectOption];
+    const story = Answer?.Stories[Options ? 0 : Answer.CorrectOption + Lead];
     const onOpen = useCallback(() => {
         openMemory({
             itemIds: story!.ItemIds,
@@ -77,7 +78,7 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
         hide({ hidden: { Type: 'Item', Key: story!.ItemIds[0] }, isHidden: true });
     }, [ hide, story ]);
 
-    const texts = Options?.map(getOptionText);
+    const texts = getOptionTexts(question);
     const getOption = (option: number, content: React.ReactNode, className?: string) => {
         const isRight = Answer?.CorrectOption === option;
         const isWrong = !!Answer && !isRight && Answer.Option === option;
@@ -87,7 +88,7 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
                 type='button'
                 value={option}
                 disabled={isDisabled || option === Dropped}
-                aria-label={Options ? undefined : [ globalize.translate('MemoryGameNumber', option + 1, PhotoCount), Answer && getStoryText(Answer.Stories[option]) ].filter(Boolean).join(', ')}
+                aria-label={Options ? undefined : [ globalize.translate('MemoryGameNumber', option + 1, PhotoCount - Lead), Answer && getStoryText(Answer.Stories[option + Lead]) ].filter(Boolean).join(', ')}
                 className={classNames('memoryGameOption', className, { right: isRight, wrong: isWrong, dropped: option === Dropped })}
                 onClick={onOption}
             >
@@ -100,9 +101,9 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
 
     return (
         <GameScreen
-            className={classNames({ tall: image?.isTall && PhotoCount === 1, several: PhotoCount > 1, answered: Answer, waiting: !isLoaded })}
+            className={classNames({ tall: image?.isTall && PhotoCount === 1, several: PhotoCount > 1, pair: Lead, answered: Answer, waiting: !isLoaded })}
             number={number}
-            count={game.Questions.length}
+            count={game.Count}
             // The colors of a zoomed photo are part of the answer
             background={isZooming ? undefined : image?.url}
             action={!!story?.ItemIds.length && (
@@ -112,7 +113,7 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
             )}
         >
             <div className='memoryGameStage' ref={photoRef}>
-                {Options ? Array.from({ length: PhotoCount }, (_, photo) => (
+                {Array.from({ length: Options ? PhotoCount : Lead }, (_, photo) => (
                     <div key={photo} className='memoryGameFrame'>
                         <GamePhoto
                             gameId={game.Id}
@@ -122,12 +123,13 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
                             style={Kind === 'Zoomed' ? { transform: `scale(${isZooming ? ZOOM[stage] : 1})`, transformOrigin: getFocus(game.Id, number) } : undefined}
                         />
                     </div>
-                )) : (
+                ))}
+                {!Options && (
                     <div className='memoryGamePictures'>
-                        {Array.from({ length: PhotoCount }, (_, photo) => getOption(photo, (
+                        {Array.from({ length: PhotoCount - Lead }, (_, option) => getOption(option, (
                             <>
-                                <GamePhoto gameId={game.Id} number={number} photo={photo} onDone={onLoad} />
-                                {Answer && <span className='memoryGameCaption'>{getStoryText(Answer.Stories[photo])}</span>}
+                                <GamePhoto gameId={game.Id} number={number} photo={option + Lead} onDone={Lead ? undefined : onLoad} />
+                                {Answer && <span className='memoryGameCaption'>{(Lead && Answer.Stories[option + Lead].Title) || getStoryText(Answer.Stories[option + Lead])}</span>}
                             </>
                         ), 'memoryGamePicture'))}
                     </div>
@@ -138,19 +140,20 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
                 <div className='memoryGameAsk'>
                     {Answer ? (
                         <div role='status'>
-                            <p>{getCheer(game.Questions[number], number)}</p>
+                            <p>{getCheer(question)}</p>
                             <h1>{story && getStoryText(story)}</h1>
                         </div>
                     ) : (
                         <>
+                            {IsFinale && <p>{globalize.translate(`MemoryGameFinale${Wording}`)}</p>}
                             {IsAgain && <p>{globalize.translate('MemoryGameAgain')}</p>}
-                            <h1>{globalize.translate(`MemoryGame${Kind}`, Subject || '')}</h1>
+                            <h1>{getQuestionText(question)}</h1>
                         </>
                     )}
                 </div>
 
                 {texts && (
-                    <div className={classNames('memoryGameOptions', { three: texts.length === 3 && texts.every(text => text.length <= SHORT_OPTION) })}>
+                    <div className={classNames('memoryGameOptions', { list: Kind === 'Between', three: texts.length === 3 && texts.every(text => text.length <= SHORT_OPTION) })}>
                         {texts.map((text, i) => getOption(i, <span className='memoryGameOptionText'>{text}</span>, text.length > LONG_OPTION ? 'long' : undefined))}
                     </div>
                 )}
@@ -177,7 +180,7 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
                             </button>
                         )}
                         <button type='button' className='memoryGameButton main' onClick={onNext}>
-                            {globalize.translate(number < game.Questions.length - 1 ? 'MemoryGameNext' : 'MemoryGameFinish')}
+                            {globalize.translate(number < game.Count - 1 ? 'MemoryGameNext' : 'MemoryGameFinish')}
                         </button>
                     </div>
                 )}

@@ -4,13 +4,19 @@ import datetime from 'scripts/datetime';
 import { getDayText } from './memoryText';
 import type { Option, Question, Story } from './useMemoryGame';
 
+/** A shorter date is a year. */
 const MONTH_LENGTH = '2026-12'.length;
-const CHEERS = 3;
+/** Longer lines don't fit on a small phone. */
+const MAX_LINE = 44;
+/** With a long title, the shortest wording is enough. */
+const MAX_QUESTION = 60;
 
-export function getOptionText({ Title, Visit, Date: date, Hour }: Option) {
+export function getOptionText({ Title, Visit, Date: date, Hour, Day }: Option) {
     if (Visit) return globalize.translate('MemoryGameVisitNumber', Visit);
+    if (date && date.length < MONTH_LENGTH) return date;
     if (date) return date.length === MONTH_LENGTH ? getDayText(`${date}-01`, false) : getDayText(date);
     if (typeof Hour === 'number') return globalize.translate('MemoryGameTimeOption', datetime.getDisplayTime(new Date(2026, 0, 1, Hour)));
+    if (Day) return globalize.translate('MemoryGameTripDayOption', Day);
     return Title || '';
 }
 
@@ -20,12 +26,67 @@ export function getStoryText({ Title, Start, HasDay }: Story) {
     return [ Title, getDayText(Start, HasDay) ].filter(Boolean).join(', ');
 }
 
-/** A few warm words and the points. */
-export function getCheer({ Answer, IsAgain }: Pick<Question, 'Answer' | 'IsAgain'>, number: number) {
+/** The texts to choose from, or nothing if the photos are the options. */
+export function getOptionTexts({ Kind, Options }: Pick<Question, 'Kind' | 'Options'>) {
+    if (Kind !== 'Between' || !Options) return Options?.map(getOptionText);
+    return [
+        globalize.translate('MemoryGameBefore', getOptionText(Options[0])),
+        globalize.translate('MemoryGameInBetween'),
+        globalize.translate('MemoryGameAfter', getOptionText(Options[2]))
+    ];
+}
+
+export function getQuestionText({ Kind, Subject, Wording }: Pick<Question, 'Kind' | 'Subject' | 'Wording'>) {
+    const text = globalize.translate(`MemoryGame${Kind}${Wording}`, Subject || '');
+    return text.length > MAX_QUESTION ? globalize.translate(`MemoryGame${Kind}1`, Subject || '') : text;
+}
+
+/** How far off a date was. */
+function getDistance(chosen: string, right: string) {
+    if (right.length === MONTH_LENGTH) {
+        const [ month, rightMonth ] = [ chosen, right ].map(date => Number(date.slice(0, 4)) * 12 + Number(date.slice(5)));
+        return { unit: 'Month', count: Math.abs(month - rightMonth) };
+    }
+    return { unit: 'Day', count: Math.round(Math.abs(Date.parse(chosen) - Date.parse(right)) / 86400000) };
+}
+
+/** Says what was off about a wrong date. */
+function getDateMistake(chosen: string, right: string, isClose: boolean) {
+    const { unit, count } = getDistance(chosen, right);
+    if (isClose) return globalize.translate(`MemoryGameClose${unit}${count === 1 ? '' : 's'}`, count);
+    if (unit === 'Day') return '';
+    if (count % 12 === 0) return globalize.translate('MemoryGameRightMonth');
+    return chosen.slice(0, 4) === right.slice(0, 4) ? globalize.translate('MemoryGameRightYear') : '';
+}
+
+/** Says when the chosen event really was. */
+function getTitleMistake(title: string, month: string) {
+    const text = globalize.translate('MemoryGameWas', title, getDayText(`${month}-01`, false));
+    return text.length <= MAX_LINE ? text : '';
+}
+
+function getMistake({ Kind, Options, Answer, Wording }: Question) {
+    const { Option: option, CorrectOption, Points, Chosen } = Answer!;
+    const chosen = Options?.[option];
+    const right = Options?.[CorrectOption];
+    let text = '';
+    if (Kind !== 'Year' && chosen?.Date && right?.Date) text = getDateMistake(chosen.Date, right.Date, Points > 0);
+    else if (chosen?.Title && Chosen) text = getTitleMistake(chosen.Title, Chosen);
+    return text || globalize.translate(`MemoryGameWrong${Wording}`);
+}
+
+function getPraise({ IsAgain, Answer, Wording }: Question) {
+    const { YearsAgo, Visit, VisitCount } = Answer!;
+    if (IsAgain) return globalize.translate('MemoryGameAgainRight');
+    if (YearsAgo) return globalize.translate(YearsAgo === 1 ? 'MemoryGameYearAgo' : 'MemoryGameYearsAgo', YearsAgo);
+    if (Visit && VisitCount) return globalize.translate('MemoryGameVisitOf', Visit, VisitCount);
+    return globalize.translate(`MemoryGameRight${Wording}`);
+}
+
+/** A few warm words that say how close it was or something about the photo, and the points. */
+export function getCheer(question: Question) {
+    const { Answer } = question;
     if (!Answer) return '';
-    const variant = number % CHEERS + 1;
-    let words = `MemoryGameWrong${variant}`;
-    if (Answer.Option === Answer.CorrectOption) words = IsAgain ? 'MemoryGameAgainRight' : `MemoryGameRight${variant}`;
-    else if (Answer.Points) words = 'MemoryGameClose';
-    return globalize.translate(words) + (Answer.Points ? ` ${globalize.translate('MemoryGamePoints', Answer.Points.toLocaleString())}` : '');
+    const words = Answer.Option === Answer.CorrectOption ? getPraise(question) : getMistake(question);
+    return words + (Answer.Points ? ` ${globalize.translate('MemoryGamePoints', Answer.Points.toLocaleString())}` : '');
 }

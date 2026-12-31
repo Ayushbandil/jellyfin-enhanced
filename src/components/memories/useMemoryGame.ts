@@ -19,28 +19,42 @@ export interface Answer {
     Option: number
     CorrectOption: number
     Stories: Story[]
+    /** The month of the event that was chosen by mistake, like 2026-12. */
+    Chosen?: string | null
+    /** How many years ago the photo was taken in this week. */
+    YearsAgo?: number | null
+    Visit?: number | null
+    VisitCount?: number | null
 }
 
 /** One of these is there. */
 export interface Option {
     Title?: string | null
     Visit?: number | null
-    /** A month or a day, like 2026-12 or 2026-12-30. */
+    /** A year, a month or a day, like 2026, 2026-12 or 2026-12-30. */
     Date?: string | null
     Hour?: number | null
+    /** The day of a trip, from 1. */
+    Day?: number | null
 }
 
 export type Help = 'Drop' | 'Peek';
 
 export interface Question {
-    Kind: 'Trip' | 'When' | 'Zoomed' | 'Day' | 'Visit' | 'Time' | 'Odd' | 'First' | 'Once'
+    Kind: 'Trip' | 'When' | 'Zoomed' | 'Day' | 'Visit' | 'Time' | 'Odd' | 'First' | 'Once' | 'Latest' | 'Find' | 'SameTrip' | 'OddYear' | 'Year' | 'FirstVisit' | 'Between' | 'TripDay'
     PhotoCount: number
-    /** The event or place that the question is about. */
+    /** The number of photos at the start that are no option. */
+    Lead: number
+    /** The event, place or year that the question is about. */
     Subject?: string | null
+    /** From 1 to 3. */
+    Wording: number
     /** Without options, the photos are the options. */
     Options?: Option[] | null
     Dropped?: number | null
     Help: Help[]
+    /** The photos are the ones of the questions before. */
+    IsFinale: boolean
     IsAgain: boolean
     Answer?: Answer | null
 }
@@ -51,6 +65,8 @@ export interface Game {
     Streak: number
     /** The points of all rounds. */
     Points: number
+    /** The number of questions. The last one only comes after the others have an answer. */
+    Count: number
     Questions: Question[]
 }
 
