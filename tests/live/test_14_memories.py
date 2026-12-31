@@ -166,11 +166,23 @@ class Memories(BrowserTest):
         self.assertEqual({frozenset(score) for score in scores}, {frozenset({'Name', 'Points', 'IsMe'})})
         self.assertEqual([score['Points'] for score in scores if score['IsMe']], [answer['Points']])
 
+    def check_heart(self, p):
+        """The heart in the gallery makes a photo a favorite of this user, and takes it back."""
+        favorites = lambda: self.w.users['memories'].items(recursive='true', filters='IsFavorite', includeItemTypes='Photo')
+        for count, pressed in ((1, 'true'), (0, 'false')):
+            if not p.visible('.btnFavorite').count():
+                size = p.page.viewport_size
+                p.page.touchscreen.tap(size['width'] / 2, size['height'] * .35) if p.phone else p.page.mouse.move(size['width'] / 2 + count, 300)
+            p.press('.btnFavorite')
+            p.page.wait_for_selector(f'.btnFavorite[aria-pressed="{pressed}"]', state='attached')
+            self.assertTrue(wait_for(lambda: len(favorites()) == count, 5), 'The server has not saved it')
+
     def check_pages(self, p):
         card = lambda title: p.page.locator('.page:not(.hide) .memoryCard', has_text=title)
         p.page.wait_for_selector('.memoriesRow .memoryImage')
         p.press(card('Zz Remembered').locator('.memoryButton'))
         p.page.wait_for_function(f"() => /^1 . 5$/.test(document.querySelector('{COUNTER}')?.textContent.trim())")
+        self.check_heart(p)
         p.page.go_back()
         p.page.wait_for_selector('.slideshowDialog', state='detached')
         p.page.wait_for_timeout(700)
