@@ -32,6 +32,16 @@ public static partial class MemoryFolderParser
         ],
         StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Words that say little about an event. Two events that share one of them can still be told apart.</summary>
+    private static readonly HashSet<string> _vagueWords = new(
+        [
+            "misc", "random", "various", "pics", "family", "friends", "fun", "celebration", "celebrations", "dinner", "lunch", "weekend", "road", "park", "beach", "falls",
+            "river", "island", "city", "evening", "morning", "night", "long", "last", "from", "and", "for", "baby", "best",
+            .. _placeEnds,
+            .. _notPlaces
+        ],
+        StringComparer.OrdinalIgnoreCase);
+
     private static readonly string[] _ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 
     private static readonly (string Key, string Name, Regex Pattern)[] _traditions =
@@ -166,6 +176,22 @@ public static partial class MemoryFolderParser
     /// <param name="title">The title of an event.</param>
     /// <returns>True if it has a year or the name of a month.</returns>
     public static bool HasDate(string title) => TitleDateRegex().IsMatch(title);
+
+    /// <summary>Gets the words of a title that tell events apart.</summary>
+    /// <param name="title">The title of an event.</param>
+    /// <returns>The words in lower case. There are none in titles like "Family fun".</returns>
+    public static IReadOnlyList<string> GetNames(string title)
+        => [.. WordRegex().Matches(VisitRegex().Replace(title, " ")).Select(w => w.Value.ToLowerInvariant()).Where(w => w.Length > 2 && !w.All(char.IsDigit) && !_vagueWords.Contains(w))];
+
+    /// <summary>Whether a title says at what time of the day it was.</summary>
+    /// <param name="title">The title of an event.</param>
+    /// <returns>True for titles like "Sunset at the lake".</returns>
+    public static bool HasTime(string title) => TitleTimeRegex().IsMatch(title);
+
+    /// <summary>Whether a file came from someone else or was put together, going by its name. Its date can be wrong.</summary>
+    /// <param name="fileName">The file name.</param>
+    /// <returns>True for names of messengers, collages and pictures of screens.</returns>
+    public static bool IsForwarded(string fileName) => ForwardedFileRegex().IsMatch(fileName);
 
     /// <summary>Gets a place the way its folder name writes it.</summary>
     /// <param name="title">The title of an event.</param>
@@ -312,6 +338,12 @@ public static partial class MemoryFolderParser
 
     [GeneratedRegex(@"(?<!\d)(19|20)\d\d(?!\d)|\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TitleDateRegex();
+
+    [GeneratedRegex(@"sun\s?(rise|set)|\b(morning|midnight|night|evening|breakfast|brunch|lunch|dinner)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TitleTimeRegex();
+
+    [GeneratedRegex(@"-WA\d+|^FB_IMG|^received_|collage|-EFFECTS|\.(png|gif|bmp)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ForwardedFileRegex();
 
     [GeneratedRegex(@"^(\d{4})-(\d{2})(?:-(\d{2}))?(?!\d)(.*)$")]
     private static partial Regex DatedFolderRegex();

@@ -28,5 +28,29 @@ public enum MemoryQuestionKind
     First,
 
     /// <summary>The month of the only visit to a place, from its title.</summary>
-    Once
+    Once,
+
+    /// <summary>The newest photo.</summary>
+    Latest,
+
+    /// <summary>The photo of an event, from its title.</summary>
+    Find,
+
+    /// <summary>The photo from the same event as the first one, which is no option.</summary>
+    SameTrip,
+
+    /// <summary>The photo that is not from the same year as the others.</summary>
+    OddYear,
+
+    /// <summary>The year of a festival or of the only visit to a place.</summary>
+    Year,
+
+    /// <summary>The oldest of several visits to a place.</summary>
+    FirstVisit,
+
+    /// <summary>Whether it was before, between or after two other events.</summary>
+    Between,
+
+    /// <summary>The day of a trip, counted from its first one.</summary>
+    TripDay
 }

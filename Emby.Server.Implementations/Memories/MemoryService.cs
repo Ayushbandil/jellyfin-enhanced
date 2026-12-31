@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -43,6 +44,7 @@ public sealed partial class MemoryService : IMemoryService
     private readonly ISessionManager _sessionManager;
     private readonly string _folder;
     private readonly Lock _lock = new();
+    private readonly ConcurrentDictionary<Guid, Access> _access = new();
     private volatile MemoryIndex? _index;
 
     /// <summary>Initializes a new instance of the <see cref="MemoryService"/> class.</summary>
@@ -319,6 +321,19 @@ public sealed partial class MemoryService : IMemoryService
         return hash ^ (hash >> 15);
     }
 
+    /// <summary>Gets what is known about the folders that a user can open. It is forgotten after a minute, with a change of the user and with new dates.</summary>
+    private ConcurrentDictionary<MemoryIndex.MemoryFolder, bool> GetAccess(MemoryIndex index, User user)
+    {
+        var access = _access.GetValueOrDefault(user.Id);
+        if (access is null || access.Index != index || access.UserVersion != user.RowVersion || access.End < DateTime.UtcNow)
+        {
+            access = new(index, user.RowVersion, DateTime.UtcNow.AddMinutes(1), new(ReferenceEqualityComparer.Instance));
+            _access[user.Id] = access;
+        }
+
+        return access.Folders;
+    }
+
     private IEnumerable<MemoryIndex.Source> GetSources(BaseItemKind kind)
         => _libraryManager.GetItemList(new InternalItemsQuery
         {
@@ -328,7 +343,9 @@ public sealed partial class MemoryService : IMemoryService
             DtoOptions = new DtoOptions(false) { EnableImages = false }
         })
             .Where(i => i.IsFileProtocol && !string.IsNullOrEmpty(i.Path))
-            .Select(i => new MemoryIndex.Source(i.Id, i.Path, i.PremiereDate, kind == BaseItemKind.Video, i.Width, i.Height));
+            .Select(i => i is Photo { Orientation: ImageOrientation.LeftTop or ImageOrientation.RightTop or ImageOrientation.RightBottom or ImageOrientation.LeftBottom }
+                ? new MemoryIndex.Source(i.Id, i.Path, i.PremiereDate, false, i.Height, i.Width)
+                : new MemoryIndex.Source(i.Id, i.Path, i.PremiereDate, kind == BaseItemKind.Video, i.Width, i.Height));
 
     private List<Plan> Choose(Viewer viewer, MemoryUserData data, DateTime date)
     {
@@ -672,10 +689,13 @@ public sealed partial class MemoryService : IMemoryService
                     || Has("Item", entry.Id.ToString("N")));
     }
 
+    private sealed record Access(MemoryIndex Index, uint UserVersion, DateTime End, ConcurrentDictionary<MemoryIndex.MemoryFolder, bool> Folders);
+
     /// <summary>What a user can open right now.</summary>
     private sealed class Viewer(MemoryService service, MemoryIndex index, User user)
     {
         private readonly Dictionary<MemoryIndex.MemoryFolder, bool> _folders = new(ReferenceEqualityComparer.Instance);
+        private readonly ConcurrentDictionary<MemoryIndex.MemoryFolder, bool> _access = service.GetAccess(index, user);
         private HashSet<Guid>? _favorites;
 
         public MemoryIndex Index => index;
@@ -703,7 +723,7 @@ public sealed partial class MemoryService : IMemoryService
             if (!_folders.TryGetValue(entry.Folder, out var canSee))
             {
                 canSee = (IncludeOffline || Directory.Exists(entry.Folder.Path))
-                    && entry.Folder.Samples.Take(3).Any(CanOpenItem);
+                    && _access.GetOrAdd(entry.Folder, f => f.Samples.Take(3).Any(CanOpenItem));
                 _folders[entry.Folder] = canSee;
             }
 

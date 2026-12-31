@@ -25,12 +25,10 @@ public sealed partial class MemoryService
     private const int PointsPerHelp = 2;
     private const int ClosePoints = 3;
     private const int CloseDays = 31;
+    private const int CloseMonths = 3;
     private const int LastStage = 4;
     private const int MaxSeen = 3000;
-    private const int MaxMissed = 50;
-
-    /// <summary>Events of the latest photos wait until others had their turn.</summary>
-    private const int RecentPhotos = 40;
+    private const int MaxMissed = 200;
 
     /// <summary>A missed question comes back after this many days.</summary>
     private const int DaysToAgain = 3;
@@ -41,7 +39,7 @@ public sealed partial class MemoryService
         ArgumentNullException.ThrowIfNull(user);
         if (_index is not { } index)
         {
-            return new(string.Empty, false, 0, 0, []);
+            return new(string.Empty, false, 0, 0, 0, []);
         }
 
         lock (_lock)
@@ -73,8 +71,7 @@ public sealed partial class MemoryService
         ArgumentNullException.ThrowIfNull(guess);
         return Change(user, number, (_, _, question) =>
         {
-            var count = question.Options?.Count ?? question.ItemIds.Count;
-            if (guess.Option < 0 || guess.Option >= count || guess.Option == question.Dropped)
+            if (guess.Option < 0 || guess.Option >= question.GetOptionCount() || guess.Option == question.Dropped)
             {
                 return null;
             }
@@ -159,14 +156,17 @@ public sealed partial class MemoryService
                     data.Seen.RemoveAll(question.ItemIds.Contains);
                     data.Seen.AddRange(question.ItemIds);
                     data.Seen.RemoveRange(0, Math.Max(0, data.Seen.Count - MaxSeen));
-                    if (result.Points == 0 && !question.IsAgain)
+                    if (result.Points == 0 && question is { IsAgain: false, IsFinale: false })
                     {
+                        // One for each event, or it would come back several times
+                        data.Missed.RemoveAll(m => m.Question.EventKey is not null && m.Question.EventKey == question.EventKey);
                         data.Missed.Add(new(today, question));
                         data.Missed.RemoveRange(0, Math.Max(0, data.Missed.Count - MaxMissed));
                     }
                 }
 
-                if (data.LastPlayed != today && round.Questions.All(q => q.Result is not null))
+                round = game.Continue(round);
+                if (data.LastPlayed != today && Game.IsDone(round))
                 {
                     data.Streak = data.LastPlayed == GetKey(DateTime.Today.AddDays(-1)) ? data.Streak + 1 : 1;
                     data.LastPlayed = today;
@@ -188,10 +188,17 @@ public sealed partial class MemoryService
             return Math.Max(MinPoints, MaxPoints - (stage * PointsPerStage) - (helps * PointsPerHelp));
         }
 
-        return question.Kind is MemoryQuestionKind.Day or MemoryQuestionKind.When or MemoryQuestionKind.Once
-            && Math.Abs((ParseDate(question.Options![guess.Option]) - ParseDate(question.Options[question.CorrectOption])).Days) <= CloseDays
-                ? ClosePoints
-                : 0;
+        if (question.Kind is not (MemoryQuestionKind.Day or MemoryQuestionKind.When or MemoryQuestionKind.Once))
+        {
+            return 0;
+        }
+
+        var chosen = ParseDate(question.Options![guess.Option]);
+        var right = ParseDate(question.Options[question.CorrectOption]);
+        var isClose = question.Kind == MemoryQuestionKind.Day
+            ? Math.Abs((chosen - right).Days) <= CloseDays
+            : Math.Abs(GetMonthIndex(chosen) - GetMonthIndex(right)) <= CloseMonths;
+        return isClose ? ClosePoints : 0;
     }
 
     private static DateTime ParseDate(string text)
@@ -201,14 +208,29 @@ public sealed partial class MemoryService
 
     private static string GetMonthKey(int index) => new DateTime(index / 12, (index % 12) + 1, 1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
-    private sealed class Game
+    /// <summary>A number that looks random. Texts that are nearly the same get numbers that are far apart.</summary>
+    private static ulong GetGameNumber(string text)
+    {
+        var hash = 14695981039346656037;
+        foreach (var value in text)
+        {
+            hash = (hash ^ value) * 1099511628211;
+        }
+
+        hash = (hash ^ (hash >> 33)) * 0xff51afd7ed558ccd;
+        hash = (hash ^ (hash >> 33)) * 0xc4ceb9fe1a85ec53;
+        return hash ^ (hash >> 33);
+    }
+
+    /// <summary>The round of a user.</summary>
+    private sealed partial class Game
     {
         private readonly MemoryService _service;
         private readonly Viewer _viewer;
         private readonly MemoryUserData _data;
         private readonly Hidden _hidden;
         private readonly Dictionary<string, List<Entry>> _events;
-        private readonly Dictionary<int, List<Entry>> _months;
+        private readonly int _monthCount;
         private List<MemoryEvent>? _allEvents;
 
         public Game(MemoryService service, Viewer viewer, MemoryUserData data)
@@ -217,69 +239,79 @@ public sealed partial class MemoryService
             _viewer = viewer;
             _data = data;
             _hidden = new Hidden(data.Hidden);
-            var photos = viewer.Filter(viewer.Index.ById.Values.Where(e => !e.IsVideo), _hidden);
-            _months = photos.GroupBy(e => GetMonthIndex(e.When)).ToDictionary(g => g.Key, g => g.ToList());
-            _events = photos
-                .Where(e => e.Folder.Event is { IsCollection: false, Title: not null })
+            _events = viewer
+                .Filter(
+                    viewer.Index.ById.Values.Where(e => e is { IsVideo: false, IsOff: false }
+                        && e.Folder.Event is { IsCollection: false, Title: not null }
+                        && !viewer.Index.Copies.Contains(e.Id)
+                        && !MemoryFolderParser.IsForwarded(e.Name)),
+                    _hidden)
                 .GroupBy(e => e.Folder.Event!.Key, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+            _monthCount = _events.Values.Select(e => e[0].Folder.Event!.MonthIndex).Distinct().Count();
         }
 
         /// <summary>Gets the photos that the page may load.</summary>
         public static IReadOnlyList<Guid> GetPhotos(Question question) => question.Peek is { } peek ? [.. question.ItemIds, peek] : question.ItemIds;
+
+        public static bool IsDone(Round round) => round.Questions.Count >= round.Count && round.Questions.TrueForAll(q => q.Result is not null);
 
         /// <summary>Gets the open round. Once it is done, another one starts when the user goes on or on the next day. Questions that the user can't open any more are replaced.</summary>
         public Round Open(bool isNew)
         {
             var today = GetKey(DateTime.Today);
             var round = _data.Game;
-            var isChanged = false;
-            var isDone = round?.Questions.TrueForAll(q => q.Result is not null) == true;
-            if (round is null || (isDone && (isNew || round.Day != today || (round.Questions.Count == 0 && _months.Count >= MinOptions))))
+            if (round is null || (IsDone(round) && (isNew || round.Day != today || (round.Questions.Count == 0 && _monthCount >= MinOptions))))
             {
-                round = new(Guid.NewGuid().ToString("N"), today, []);
-                isChanged = true;
-                if (AskAgain() is { } missed)
-                {
-                    round.Questions.Add(missed);
-                }
-
-                // Five different kinds if the photos allow it. With one or two months there is too little to guess.
-                var kinds = _months.Count < MinOptions ? [] : GetKinds(round.Id);
-                foreach (var (kind, isRepeat) in kinds.Select(k => (k, false)).Concat(kinds.Select(k => (k, true))))
-                {
-                    if (round.Questions.Count < QuestionsPerRound
-                        && Ask(kind, round, round.Questions.Count) is { } question
-                        && (isRepeat || round.Questions.TrueForAll(q => q.Kind != question.Kind)))
-                    {
-                        round.Questions.Add(question);
-                    }
-                }
+                round = Start(today);
+                Save(round);
             }
 
+            var isChanged = false;
             for (var i = 0; i < round.Questions.Count; i++)
             {
-                var question = round.Questions[i];
-                if (question.Result is null && !IsUsable(question))
+                if (round.Questions[i].Result is null && !IsUsable(round.Questions[i]))
                 {
                     isChanged = true;
-                    if (Ask(question.Kind, round, i) is { } other)
+                    round.Questions.RemoveAt(i);
+                    if (Compose(round, i) is { } other)
                     {
-                        round.Questions[i] = other;
+                        round.Questions.Insert(i, other);
                     }
                     else
                     {
-                        round.Questions.RemoveAt(i--);
+                        round = round with { Count = round.Count - 1 };
+                        i--;
                     }
                 }
             }
 
             if (isChanged)
             {
-                _data.Game = round;
-                _service.Save(_viewer.User.Id, _data);
+                Save(round);
             }
 
+            return Continue(round);
+        }
+
+        /// <summary>Adds the finale once all other questions have an answer.</summary>
+        public Round Continue(Round round)
+        {
+            if (round.Questions.Count >= round.Count || !round.Questions.TrueForAll(q => q.Result is not null))
+            {
+                return round;
+            }
+
+            if ((AskFinale(round) ?? Compose(round, round.Questions.Count)) is { } last)
+            {
+                round.Questions.Add(last);
+            }
+            else
+            {
+                round = round with { Count = round.Questions.Count };
+            }
+
+            Save(round);
             return round;
         }
 
@@ -291,15 +323,19 @@ public sealed partial class MemoryService
                 true,
                 isInTime ? _data.Streak : 0,
                 _data.Points,
-                round.Questions.ConvertAll(q => new MemoryQuestionDto(
+                Math.Max(round.Count, round.Questions.Count),
+                round.Questions.Select((q, i) => new MemoryQuestionDto(
                     q.Kind,
                     GetPhotos(q).Count,
+                    q.Lead,
                     GetSubject(q),
+                    (int)(GetGameNumber(round.Id + "wording" + i) % 3) + 1,
                     q.Options?.ConvertAll(o => GetOption(q.Kind, o)),
                     q.Dropped,
                     q.Result is null ? Enum.GetValues<MemoryHelpKind>().Where(h => Help(round, q, h) is not null).ToList() : [],
+                    q.IsFinale,
                     q.IsAgain,
-                    q.Result is null ? null : new(q.Result.Points, q.Result.Option, q.CorrectOption, q.ItemIds.ConvertAll(GetStory)))));
+                    q.Result is null ? null : GetAnswer(q, q.Result))).ToList());
         }
 
         /// <summary>Gets the question with this help, or null if there is none.</summary>
@@ -307,18 +343,18 @@ public sealed partial class MemoryService
         {
             if (help == MemoryHelpKind.Drop)
             {
-                var count = question.Options?.Count ?? question.ItemIds.Count;
+                var count = question.GetOptionCount();
                 return count <= MinOptions || round.Questions.Any(q => q.Dropped is not null) ? null : question with
                 {
                     Dropped = Enumerable.Range(0, count)
                         .Where(i => i != question.CorrectOption)
-                        .OrderBy(i => GetNumber(_viewer.User.Id, default, round.Id + question.Kind + i))
-                        .First()
+                        .MinBy(i => GetGameNumber(FormattableString.Invariant($"{round.Id}{question.Kind}{i}")))
                 };
             }
 
+            // Another photo would tell the time of this one
             if (question.ItemIds.Count != 1
-                || question.Kind == MemoryQuestionKind.Time
+                || question.Kind is MemoryQuestionKind.Time or MemoryQuestionKind.TripDay
                 || round.Questions.Any(q => q.Peek is not null)
                 || !_viewer.Index.ById.TryGetValue(question.ItemIds[0], out var photo)
                 || photo.Folder.Event is not { IsCollection: false } item)
@@ -335,287 +371,37 @@ public sealed partial class MemoryService
             return peek is null ? null : question with { Peek = peek.Id };
         }
 
-        /// <summary>Finds photos that were not in the game lately, from events that are not in this round.</summary>
-        public Question? Ask(MemoryQuestionKind kind, Round round, int number)
+        private void Save(Round round)
         {
-            // Photos that never were in the game come first, then those from the longest time ago
-            var used = _data.Seen.Concat(round.Questions.SelectMany(q => q.ItemIds)).Distinct().Select((id, i) => (id, i)).ToDictionary(p => p.id, p => p.i + 1);
-            var recentGroups = _data.Seen.TakeLast(RecentPhotos).Select(id => _viewer.Index.ById.GetValueOrDefault(id)).OfType<Entry>().Select(GetGroup).ToHashSet(StringComparer.Ordinal);
-            var usedGroups = round.Questions.SelectMany(q => q.ItemIds).Select(id => _viewer.Index.ById.GetValueOrDefault(id)).OfType<Entry>().Select(GetGroup).ToHashSet(StringComparer.Ordinal);
-            var seed = round.Id + number + kind;
-            uint GetOrder(string key) => GetNumber(_viewer.User.Id, default, seed + key);
-            var events = _events.OrderBy(e => usedGroups.Contains(e.Key)).ThenBy(e => recentGroups.Contains(e.Key)).ThenBy(e => GetOrder(e.Key)).ToList();
-
-            return kind switch
-            {
-                MemoryQuestionKind.Day => AskDay() ?? AskWhen(),
-                MemoryQuestionKind.Visit => AskVisit() ?? AskDay() ?? AskWhen(),
-                MemoryQuestionKind.Time => AskTime() ?? AskWhen(),
-                MemoryQuestionKind.Once => AskOnce() ?? AskDay() ?? AskWhen(),
-                MemoryQuestionKind.Odd => AskOdd() ?? AskFirst() ?? AskWhen(),
-                MemoryQuestionKind.First => AskFirst() ?? AskWhen(),
-                MemoryQuestionKind.When => AskWhen(),
-                _ => AskTrip() ?? AskWhen()
-            };
-
-            // With photos of only one or two months there is nothing to guess
-            Question? AskWhen()
-            {
-                if (_months.Count < MinOptions)
-                {
-                    return null;
-                }
-
-                var photo = _months
-                    .OrderBy(m => GetOrder(m.Key.ToString(CultureInfo.InvariantCulture)))
-                    .Select(m => FindPhoto(m.Value.Where(e => !usedGroups.Contains(GetGroup(e)))) ?? FindPhoto(m.Value))
-                    .FirstOrDefault(e => e is not null);
-                if (photo is null)
-                {
-                    return null;
-                }
-
-                var right = GetMonthIndex(photo.When);
-                return WithOptions(new(MemoryQuestionKind.When, [photo.Id]), GetMonthOptions(right), GetMonthKey(right));
-            }
-
-            // The title is in the question, so there may be only one right month
-            Question? AskOnce()
-            {
-                if (_months.Count < MinOptions)
-                {
-                    return null;
-                }
-
-                foreach (var (key, entries) in events)
-                {
-                    var item = entries[0].Folder.Event!;
-                    if (IsOnlyVisit(item) && FindPhoto(entries.Where(e => GetMonthIndex(e.When) == item.MonthIndex)) is { } photo)
-                    {
-                        return WithOptions(new(MemoryQuestionKind.Once, [photo.Id]) { EventKey = key }, GetMonthOptions(item.MonthIndex), GetMonthKey(item.MonthIndex));
-                    }
-                }
-
-                return null;
-            }
-
-            Question? AskDay()
-            {
-                if (_months.Count < MinOptions)
-                {
-                    return null;
-                }
-
-                foreach (var (key, entries) in events)
-                {
-                    if (FindPhoto(entries.Where(e => e.IsExact)) is not { } photo)
-                    {
-                        continue;
-                    }
-
-                    // The same day of the week, so that a weekend does not give it away, and no other day of the trip
-                    var right = photo.When.Date;
-                    var trip = entries.Select(e => e.When.Date).ToHashSet();
-                    var others = GetOthers(
-                        [-728, -364, -56, -35, -28, -21, -14, 14, 21, 28, 35, 56, 364, 728],
-                        n => right.AddDays(n) <= DateTime.Today && !trip.Contains(right.AddDays(n)));
-                    return WithOptions(
-                        new(MemoryQuestionKind.Day, [photo.Id]) { EventKey = key },
-                        others.Append(0).Order().Select(n => GetKey(right.AddDays(n))),
-                        GetKey(right));
-                }
-
-                return null;
-            }
-
-            Question? AskTime()
-            {
-                foreach (var (key, entries) in events)
-                {
-                    if (FindPhoto(entries.Where(e => e.IsExact && e.When.Hour is >= 6 and <= 21)) is not { } photo)
-                    {
-                        continue;
-                    }
-
-                    // Four times with four hours in between, and the right one can be any of them
-                    var right = photo.When.Hour;
-                    var start = 6 + ((right - 6) % 4);
-                    return WithOptions(
-                        new(MemoryQuestionKind.Time, [photo.Id]) { EventKey = key },
-                        Enumerable.Range(0, OptionCount).Select(i => (start + (4 * i)).ToString(CultureInfo.InvariantCulture)),
-                        right.ToString(CultureInfo.InvariantCulture));
-                }
-
-                return null;
-            }
-
-            Question? AskTrip()
-            {
-                foreach (var (key, entries) in events)
-                {
-                    var item = entries[0].Folder.Event!;
-                    List<MemoryEvent> options = [item];
-                    foreach (var other in GetSimilar(item))
-                    {
-                        if (options.Count < OptionCount && options.TrueForAll(o => !IsAlike(o, other)))
-                        {
-                            options.Add(other);
-                        }
-                    }
-
-                    if (options.Count >= MinOptions && FindPhoto(entries) is { } photo)
-                    {
-                        return WithOptions(new(kind == MemoryQuestionKind.Zoomed ? kind : MemoryQuestionKind.Trip, [photo.Id]) { EventKey = key }, options.Select(o => o.Key).OrderBy(k => GetOrder("option" + k)), key);
-                    }
-                }
-
-                return null;
-            }
-
-            Question? AskVisit()
-            {
-                foreach (var (key, entries) in events)
-                {
-                    var item = entries[0].Folder.Event!;
-                    foreach (var place in item.Places.Select(p => _viewer.Index.Places.Keys.FirstOrDefault(k => p == k || p.StartsWith(k + ' ', StringComparison.Ordinal)) ?? p))
-                    {
-                        List<string> options;
-                        string right;
-                        if (item.Visit is { } visit)
-                        {
-                            // The folder name says which visit it was, there may be no photos of the others
-                            var first = Math.Max(1, visit - 2);
-                            options = [.. Enumerable.Range(first, visit > 2 ? OptionCount : MinOptions).Select(n => FormattableString.Invariant($"#{n}"))];
-                            right = FormattableString.Invariant($"#{visit}");
-                        }
-                        else
-                        {
-                            // Otherwise the visits go by their month. With only two of them, a month without a visit joins in.
-                            var months = _viewer.Index.Places.GetValueOrDefault(place, []).Where(e => _events.ContainsKey(e.Key)).Select(e => e.MonthIndex).ToHashSet();
-                            if (months.Count < 2)
-                            {
-                                continue;
-                            }
-
-                            var chosen = months.Where(m => m != item.MonthIndex)
-                                .OrderBy(m => GetOrder(m.ToString(CultureInfo.InvariantCulture)))
-                                .Take(OptionCount - 1)
-                                .Append(item.MonthIndex)
-                                .ToList();
-                            chosen.AddRange(GetOthers([-12, -5, -3, 3, 5, 12], n => item.MonthIndex + n <= GetMonthIndex(DateTime.Today) && !months.Contains(item.MonthIndex + n))
-                                .Take(Math.Max(0, MinOptions - chosen.Count))
-                                .Select(n => item.MonthIndex + n));
-                            options = [.. chosen.Order().Select(GetMonthKey)];
-                            right = GetMonthKey(item.MonthIndex);
-                        }
-
-                        if (options.Count >= MinOptions && FindPhoto(entries) is { } photo)
-                        {
-                            return WithOptions(new(MemoryQuestionKind.Visit, [photo.Id]) { EventKey = key, Place = place }, options, right);
-                        }
-                    }
-                }
-
-                return null;
-            }
-
-            Question? AskOdd()
-            {
-                foreach (var (key, entries) in events)
-                {
-                    var item = entries[0].Folder.Event!;
-                    var three = FindPhotos(entries, 3);
-                    var odd = three.Count < 3 ? null : GetSimilar(item).Where(e => !IsAlike(e, item)).Take(10).Select(e => FindPhoto(_events[e.Key])).FirstOrDefault(e => e is not null);
-                    if (odd is not null)
-                    {
-                        var photos = three.Append(odd).OrderBy(e => GetOrder("photo" + e.Id.ToString("N"))).Select(e => e.Id).ToList();
-                        return new(MemoryQuestionKind.Odd, photos) { EventKey = key, CorrectOption = photos.IndexOf(odd.Id) };
-                    }
-                }
-
-                return null;
-            }
-
-            Question? AskFirst()
-            {
-                var photos = new List<Entry>();
-                foreach (var (_, entries) in events)
-                {
-                    if (photos.Count < OptionCount
-                        && FindPhoto(entries) is { } photo
-                        && photos.TrueForAll(p => Math.Abs(GetMonthIndex(p.When) - GetMonthIndex(photo.When)) > 1))
-                    {
-                        photos.Add(photo);
-                    }
-                }
-
-                var ids = photos.OrderBy(e => GetOrder("photo" + e.Id.ToString("N"))).Select(e => e.Id).ToList();
-                return photos.Count < MinOptions ? null : new(MemoryQuestionKind.First, ids) { CorrectOption = ids.IndexOf(photos.MinBy(p => p.When)!.Id) };
-            }
-
-            // Events from the same time of the year look alike
-            IEnumerable<MemoryEvent> GetSimilar(MemoryEvent item)
-                => _events.Values
-                    .Select(e => e[0].Folder.Event!)
-                    .Where(e => e != item)
-                    .OrderBy(e => GetSeasonDistance(e.Month, item.Month) / 2)
-                    .ThenBy(e => GetOrder("similar" + e.Key));
-
-            IEnumerable<string> GetMonthOptions(int right)
-                => GetOthers([-24, -12, -7, -5, -3, -2, 2, 3, 5, 7, 12, 24], n => right + n <= GetMonthIndex(DateTime.Today)).Append(0).Order().Select(n => GetMonthKey(right + n));
-
-            List<int> GetOthers(int[] distances, Func<int, bool> isPossible)
-                => [.. distances.Where(isPossible).OrderBy(n => GetOrder("other" + n.ToString(CultureInfo.InvariantCulture))).Take(OptionCount - 1)];
-
-            Entry? FindPhoto(IEnumerable<Entry> entries) => FindPhotos(entries, 1).FirstOrDefault();
-
-            List<Entry> FindPhotos(IEnumerable<Entry> entries, int count)
-                => [.. entries.OrderBy(e => used.GetValueOrDefault(e.Id)).ThenBy(e => GetOrder(e.Id.ToString("N"))).Take(20).Where(IsPhotoUsable).Take(count)];
+            _data.Game = round;
+            _service.Save(_viewer.User.Id, _data);
         }
 
-        /// <summary>
-        /// Gets whether the user went there once. Hidden visits, videos and drives that are not connected count too.
-        /// A festival comes back every year, and a title with a date gives the answer away.
-        /// </summary>
-        private bool IsOnlyVisit(MemoryEvent item)
+        private MemoryAnswerDto GetAnswer(Question question, MemoryUserData.Result result)
         {
-            _allEvents ??= GetAllEvents();
-            return item.Visit is null
-                && item.TraditionKey is null
-                && !MemoryFolderParser.HasDate(item.Title!)
-                && _allEvents.TrueForAll(e => e.Key == item.Key || !(IsAlike(e, item) || e.Places.Any(p => item.Places.Any(q => IsWithin(p, q) || IsWithin(q, p)))))
-                && !_viewer.Index.Places.Values.Any(p => p.Any(e => e.Key == item.Key) && p.Any(e => e.Key != item.Key && _allEvents.Contains(e)));
+            var isRight = result.Option == question.CorrectOption;
+            var chosen = !isRight && question.Kind is MemoryQuestionKind.Trip or MemoryQuestionKind.Zoomed && _events.TryGetValue(question.Options![result.Option], out var other)
+                ? GetMonthKey(other[0].Folder.Event!.MonthIndex)
+                : null;
+            var photo = _viewer.Index.ById.GetValueOrDefault(question.GetAnswerPhoto());
+            var item = question.Kind is MemoryQuestionKind.Visit or MemoryQuestionKind.FirstVisit ? null : photo?.Folder.Event;
+            var visits = item is null ? [] : GetVisits(item);
+            var number = item is null ? 0 : visits.IndexOf(item) + 1;
+            return new(
+                result.Points,
+                result.Option,
+                question.CorrectOption,
+                question.ItemIds.ConvertAll(GetStory),
+                isRight ? null : chosen,
+                photo is not null && IsSafe(photo) && IsThisWeek(photo.When, out var years) ? years : null,
+                number > 0 ? number : null,
+                number > 0 ? visits.Count : null);
         }
 
-        private static bool IsWithin(string place, string other) => place.StartsWith(other + ' ', StringComparison.OrdinalIgnoreCase);
-
-        private List<MemoryEvent> GetAllEvents()
+        private static bool IsThisWeek(DateTime when, out int years)
         {
-            var viewer = new Viewer(_service, _viewer.Index, _viewer.User) { IncludeOffline = true };
-            return [.. _viewer.Index.ByEvent.Values.Where(e => e.Any(viewer.CanSee)).Select(e => e[0].Folder.Event!)];
-        }
-
-        private static Question? WithOptions(Question question, IEnumerable<string> options, string right)
-        {
-            var list = options.ToList();
-            return list.Count < MinOptions ? null : question with { Options = list, CorrectOption = list.IndexOf(right) };
-        }
-
-        /// <summary>Gets all kinds of questions in a random order.</summary>
-        private List<MemoryQuestionKind> GetKinds(string id)
-            => [.. Enum.GetValues<MemoryQuestionKind>().OrderBy(k => GetNumber(_viewer.User.Id, default, id + k))];
-
-        /// <summary>Finds a question that the user missed some days ago. It comes back once.</summary>
-        private Question? AskAgain()
-        {
-            var last = GetKey(DateTime.Today.AddDays(-DaysToAgain));
-            if (_data.Missed.Find(m => string.CompareOrdinal(m.Day, last) <= 0 && IsUsable(m.Question)) is not { } missed)
-            {
-                return null;
-            }
-
-            _data.Missed.Remove(missed);
-            return missed.Question with { Result = null, Dropped = null, Peek = null, IsAgain = true };
+            years = DateTime.Today.Year - when.Year;
+            return years > 0 && Math.Abs((when.Date.AddYears(years) - DateTime.Today).Days) <= 3;
         }
 
         private MemoryStoryDto GetStory(Guid id)
@@ -635,7 +421,14 @@ public sealed partial class MemoryService
         // Titles of folders the user can't open any more stay private, also in an answered question
         private string? GetSubject(Question question)
         {
-            if (question.Kind is MemoryQuestionKind.Trip or MemoryQuestionKind.Zoomed || question.EventKey is null || !_events.TryGetValue(question.EventKey, out var entries))
+            if (question.Year is { } year)
+            {
+                return year.ToString(CultureInfo.InvariantCulture);
+            }
+
+            if (question.Kind is MemoryQuestionKind.Trip or MemoryQuestionKind.Zoomed or MemoryQuestionKind.When or MemoryQuestionKind.First or MemoryQuestionKind.Latest or MemoryQuestionKind.SameTrip
+                || question.EventKey is null
+                || !_events.TryGetValue(question.EventKey, out var entries))
             {
                 return null;
             }
@@ -647,8 +440,9 @@ public sealed partial class MemoryService
         private MemoryOptionDto GetOption(MemoryQuestionKind kind, string option)
             => kind switch
             {
-                MemoryQuestionKind.Trip or MemoryQuestionKind.Zoomed => new(Title: _events.TryGetValue(option, out var entries) ? entries[0].Folder.Event!.Title : "?"),
+                MemoryQuestionKind.Trip or MemoryQuestionKind.Zoomed or MemoryQuestionKind.Between => new(Title: option.Length == 0 ? null : _events.TryGetValue(option, out var entries) ? entries[0].Folder.Event!.Title : "?"),
                 MemoryQuestionKind.Time => new(Hour: int.Parse(option, CultureInfo.InvariantCulture)),
+                MemoryQuestionKind.TripDay => new(Day: int.Parse(option, CultureInfo.InvariantCulture)),
                 MemoryQuestionKind.Visit when option.StartsWith('#') => new(Visit: int.Parse(option.AsSpan(1), CultureInfo.InvariantCulture)),
                 _ => new(Date: option)
             };
@@ -656,19 +450,24 @@ public sealed partial class MemoryService
         private bool IsUsable(Question question)
             => GetPhotos(question).All(id => _viewer.Index.ById.TryGetValue(id, out var entry) && _viewer.Filter([entry], _hidden).Count > 0 && _viewer.CanOpen(entry))
                 && (question.EventKey is null || _events.ContainsKey(question.EventKey))
-                && (question.Kind is not (MemoryQuestionKind.Trip or MemoryQuestionKind.Zoomed) || question.Options!.TrueForAll(_events.ContainsKey));
+                && (question.Kind is not (MemoryQuestionKind.Trip or MemoryQuestionKind.Zoomed or MemoryQuestionKind.Between) || question.Options!.TrueForAll(o => o.Length == 0 || _events.ContainsKey(o)))
+                && IsStillRight(question);
+
+        /// <summary>The date of a photo can change after a while, for example with a new folder name.</summary>
+        private bool IsStillRight(Question question)
+        {
+            var photo = _viewer.Index.ById[question.ItemIds[0]];
+            return question.Kind switch
+            {
+                MemoryQuestionKind.When => question.Options![question.CorrectOption] == GetMonthKey(GetMonthIndex(photo.When)),
+                MemoryQuestionKind.Once => question.Options![question.CorrectOption] == GetMonthKey(photo.Folder.Event!.MonthIndex),
+                MemoryQuestionKind.Year => question.Options![question.CorrectOption] == photo.Folder.Event!.Year.ToString(CultureInfo.InvariantCulture),
+                MemoryQuestionKind.Day => question.Options![question.CorrectOption] == GetKey(photo.When),
+                _ => true
+            };
+        }
 
         private bool IsPhotoUsable(Entry entry)
             => _viewer.CanOpen(entry) && _service._libraryManager.GetItemById(entry.Id) is { } photo && _service.GetCoverOptions(photo) is not null;
-
-        private static string GetGroup(Entry entry) => entry.Folder.Event is { IsCollection: false } item ? item.Key : entry.Folder.Path;
-
-        private static int GetSeasonDistance(int a, int b) => Math.Min(Math.Abs(a - b), 12 - Math.Abs(a - b));
-
-        // Two visits to one place are both right, or neither
-        private static bool IsAlike(MemoryEvent a, MemoryEvent b)
-            => string.Equals(a.Title, b.Title, StringComparison.OrdinalIgnoreCase)
-                || a.Places.Intersect(b.Places, StringComparer.OrdinalIgnoreCase).Any()
-                || (a.TraditionKey is not null && a.TraditionKey == b.TraditionKey);
     }
 }

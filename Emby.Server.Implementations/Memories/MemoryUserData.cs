@@ -25,6 +25,9 @@ internal sealed class MemoryUserData
     /// <summary>Gets or sets wrong answers that did not come back yet.</summary>
     public List<Miss> Missed { get; set; } = [];
 
+    /// <summary>Gets or sets a value indicating whether the latest round had a question that came back.</summary>
+    public bool HadAgain { get; set; }
+
     /// <summary>Gets or sets the last day with a finished round.</summary>
     public string? LastPlayed { get; set; }
 
@@ -33,7 +36,11 @@ internal sealed class MemoryUserData
 
     internal sealed record Plan(MemoryKind Kind, string Key, Guid CoverId, List<Guid> ItemIds);
 
-    internal sealed record Round(string Id, string Day, List<Question> Questions);
+    internal sealed record Round(string Id, string Day, List<Question> Questions)
+    {
+        /// <summary>Gets the number of questions when it is complete. Rounds without it are.</summary>
+        public int Count { get; init; }
+    }
 
     internal sealed record Miss(string Day, Question Question);
 
@@ -44,8 +51,14 @@ internal sealed class MemoryUserData
 
         public string? Place { get; init; }
 
-        /// <summary>Gets keys of events for titles, otherwise dates, numbers or kinds of questions.</summary>
+        /// <summary>Gets keys of events for titles, otherwise dates or numbers.</summary>
         public List<string>? Options { get; init; }
+
+        /// <summary>Gets the number of photos at the start that are no option.</summary>
+        public int Lead { get; init; }
+
+        /// <summary>Gets the year that the question is about.</summary>
+        public int? Year { get; init; }
 
         public int CorrectOption { get; init; }
 
@@ -55,7 +68,17 @@ internal sealed class MemoryUserData
 
         public bool IsAgain { get; init; }
 
+        public bool IsFinale { get; init; }
+
         public Result? Result { get; init; }
+
+        /// <summary>Finds the photo that the answer is about.</summary>
+        /// <returns>The id.</returns>
+        public Guid GetAnswerPhoto() => ItemIds[Options is null ? CorrectOption + Lead : 0];
+
+        /// <summary>Counts the options.</summary>
+        /// <returns>The number.</returns>
+        public int GetOptionCount() => Options?.Count ?? ItemIds.Count - Lead;
     }
 
     internal sealed record Result(int Points, int Option);
