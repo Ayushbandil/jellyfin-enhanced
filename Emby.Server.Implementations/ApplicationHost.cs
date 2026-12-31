@@ -592,6 +592,7 @@ namespace Emby.Server.Implementations
 
             serviceCollection.AddSingleton<IImageProcessor, ImageProcessor>();
             serviceCollection.AddSingleton<MediaBrowser.Controller.Memories.IMemoryService, Memories.MemoryService>();
+            serviceCollection.AddSingleton<MediaBrowser.Controller.Downloads.IVideoDownloadService, Downloads.VideoDownloadService>();
 
             serviceCollection.AddSingleton<ITVSeriesManager, TVSeriesManager>();
 

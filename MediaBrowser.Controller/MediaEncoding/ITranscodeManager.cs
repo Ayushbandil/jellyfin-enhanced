@@ -11,6 +11,11 @@ namespace MediaBrowser.Controller.MediaEncoding;
 public interface ITranscodeManager
 {
     /// <summary>
+    /// Gets a value indicating whether a video is being converted for someone who plays it.
+    /// </summary>
+    bool HasRunningVideoJob { get; }
+
+    /// <summary>
     /// Get transcoding job.
     /// </summary>
     /// <param name="playSessionId">Playback session id.</param>

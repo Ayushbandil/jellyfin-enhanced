@@ -102,6 +102,18 @@ public sealed class TranscodeManager : ITranscodeManager, IDisposable
     }
 
     /// <inheritdoc />
+    public bool HasRunningVideoJob
+    {
+        get
+        {
+            lock (_activeTranscodingJobs)
+            {
+                return _activeTranscodingJobs.Any(j => j.Type == TranscodingJobType.Hls && !j.HasExited);
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public TranscodingJob? GetTranscodingJob(string playSessionId)
     {
         lock (_activeTranscodingJobs)

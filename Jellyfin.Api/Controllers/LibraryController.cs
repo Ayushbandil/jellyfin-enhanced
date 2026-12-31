@@ -11,6 +11,7 @@ using Jellyfin.Api.Extensions;
 using Jellyfin.Api.Helpers;
 using Jellyfin.Api.ModelBinders;
 using Jellyfin.Api.Models.LibraryDtos;
+using Jellyfin.Data;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
@@ -19,6 +20,7 @@ using MediaBrowser.Common.Api;
 using MediaBrowser.Common.Extensions;
 using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Configuration;
+using MediaBrowser.Controller.Downloads;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
@@ -60,6 +62,7 @@ public class LibraryController : BaseJellyfinApiController
     private readonly ILibraryMonitor _libraryMonitor;
     private readonly ILogger<LibraryController> _logger;
     private readonly IServerConfigurationManager _serverConfigurationManager;
+    private readonly IVideoDownloadService _videoDownloads;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LibraryController"/> class.
@@ -75,6 +78,7 @@ public class LibraryController : BaseJellyfinApiController
     /// <param name="libraryMonitor">Instance of the <see cref="ILibraryMonitor"/> interface.</param>
     /// <param name="logger">Instance of the <see cref="ILogger{LibraryController}"/> interface.</param>
     /// <param name="serverConfigurationManager">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
+    /// <param name="videoDownloads">Instance of the <see cref="IVideoDownloadService"/> interface.</param>
     public LibraryController(
         IProviderManager providerManager,
         ISimilarItemsManager similarItemsManager,
@@ -86,7 +90,8 @@ public class LibraryController : BaseJellyfinApiController
         ILocalizationManager localization,
         ILibraryMonitor libraryMonitor,
         ILogger<LibraryController> logger,
-        IServerConfigurationManager serverConfigurationManager)
+        IServerConfigurationManager serverConfigurationManager,
+        IVideoDownloadService videoDownloads)
     {
         _providerManager = providerManager;
         _similarItemsManager = similarItemsManager;
@@ -99,6 +104,7 @@ public class LibraryController : BaseJellyfinApiController
         _libraryMonitor = libraryMonitor;
         _logger = logger;
         _serverConfigurationManager = serverConfigurationManager;
+        _videoDownloads = videoDownloads;
     }
 
     /// <summary>
@@ -723,6 +729,121 @@ public class LibraryController : BaseJellyfinApiController
     }
 
     /// <summary>
+    /// Gets the sizes in which a video can be downloaded.
+    /// </summary>
+    /// <param name="itemId">The item id.</param>
+    /// <response code="200">Sizes returned.</response>
+    /// <returns>The sizes, the original first. Empty if this is not a video that the user can download.</returns>
+    [HttpGet("Items/{itemId}/Download/Options")]
+    [Authorize(Policy = Policies.Download)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult<VideoDownloadOption[]> GetVideoDownloadOptions([FromRoute, Required] Guid itemId)
+    {
+        if (GetDownloadableVideo(itemId, out var user) is not { } video)
+        {
+            return Array.Empty<VideoDownloadOption>();
+        }
+
+        var options = _videoDownloads.GetOptions(video);
+        return user!.HasPermission(PermissionKind.EnableVideoPlaybackTranscoding) ? options.ToArray() : [options[0]];
+    }
+
+    /// <summary>
+    /// Starts converting a video to a smaller file for a download, or joins a conversion that is there already.
+    /// </summary>
+    /// <param name="itemId">The item id.</param>
+    /// <param name="size">The id of the size.</param>
+    /// <response code="200">Status returned.</response>
+    /// <response code="400">There is no such size for this video.</response>
+    /// <response code="403">The user may not convert videos.</response>
+    /// <response code="404">Item not found, or not a video that the user can download.</response>
+    /// <response code="429">The user has too many unfinished conversions.</response>
+    /// <returns>The status.</returns>
+    [HttpPost("Items/{itemId}/Download/Converted")]
+    [Authorize(Policy = Policies.Download)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public ActionResult<VideoDownloadStatus> StartVideoDownload([FromRoute, Required] Guid itemId, [FromQuery, Required] string size)
+    {
+        if (GetDownloadableVideo(itemId, out var user) is not { } video)
+        {
+            return NotFound();
+        }
+
+        if (!user!.HasPermission(PermissionKind.EnableVideoPlaybackTranscoding))
+        {
+            return Forbid();
+        }
+
+        return _videoDownloads.Start(video, size, user!.Id) is { } status ? status : StatusCode(StatusCodes.Status429TooManyRequests);
+    }
+
+    /// <summary>
+    /// Gets the progress of a conversion.
+    /// </summary>
+    /// <param name="itemId">The item id.</param>
+    /// <param name="size">The id of the size.</param>
+    /// <response code="200">Status returned.</response>
+    /// <response code="404">There is no such conversion.</response>
+    /// <returns>The status.</returns>
+    [HttpGet("Items/{itemId}/Download/Converted/Status")]
+    [Authorize(Policy = Policies.Download)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<VideoDownloadStatus> GetVideoDownloadStatus([FromRoute, Required] Guid itemId, [FromQuery, Required] string size)
+        => GetDownloadableVideo(itemId, out _) is { } video && _videoDownloads.GetStatus(video, size) is { } status ? status : NotFound();
+
+    /// <summary>
+    /// Stops a conversion that the user does not want any more.
+    /// </summary>
+    /// <param name="itemId">The item id.</param>
+    /// <param name="size">The id of the size.</param>
+    /// <response code="204">The conversion is stopped, unless another user waits for it.</response>
+    /// <response code="404">Item not found.</response>
+    /// <returns>Nothing.</returns>
+    [HttpDelete("Items/{itemId}/Download/Converted")]
+    [Authorize(Policy = Policies.Download)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult CancelVideoDownload([FromRoute, Required] Guid itemId, [FromQuery, Required] string size)
+    {
+        if (GetDownloadableVideo(itemId, out var user) is not { } video)
+        {
+            return NotFound();
+        }
+
+        _videoDownloads.Cancel(video, size, user!.Id);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Downloads a converted video.
+    /// </summary>
+    /// <param name="itemId">The item id.</param>
+    /// <param name="size">The id of the size.</param>
+    /// <response code="200">File returned.</response>
+    /// <response code="404">The file is not there, for example because it was made more than a day ago.</response>
+    /// <returns>The file.</returns>
+    [HttpGet("Items/{itemId}/Download/Converted")]
+    [Authorize(Policy = Policies.Download)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesFile("video/*")]
+    public async Task<ActionResult> GetConvertedVideoDownload([FromRoute, Required] Guid itemId, [FromQuery, Required] string size)
+    {
+        if (GetDownloadableVideo(itemId, out var user) is not { } video || _videoDownloads.GetFile(video, size) is not { } path)
+        {
+            return NotFound();
+        }
+
+        await LogDownloadAsync(video, user!).ConfigureAwait(false);
+        return PhysicalFile(path, "video/mp4", Path.GetFileNameWithoutExtension(video.Path).Replace("\"", string.Empty, StringComparison.Ordinal) + " " + size + ".mp4", true);
+    }
+
+    /// <summary>
     /// Downloads items as a single zip archive. Folders include everything below them.
     /// </summary>
     /// <param name="ids">The item ids, comma delimited.</param>
@@ -1063,6 +1184,12 @@ public class LibraryController : BaseJellyfinApiController
             : item;
     }
 
+    private Video? GetDownloadableVideo(Guid itemId, out User? user)
+    {
+        user = _userManager.GetUserById(User.GetUserId());
+        return user is not null && _libraryManager.GetItemById<BaseItem>(itemId, user) is Video video && video.CanDownload(user) ? video : null;
+    }
+
     private ActionResult? TryCreateZipDownload(string ids, MediaType? mediaType, out User? user, out List<BaseItem> items, out ZipDownloadHelper zip)
     {
         items = [];
@@ -1127,7 +1254,7 @@ public class LibraryController : BaseJellyfinApiController
         }
 
         var disposition = new ContentDispositionHeaderValue("attachment");
-        disposition.SetHttpFileName((items.Count == 1 ? ZipDownloadHelper.GetSafeName(items[0].Name) : "Jellyfin download") + ".zip");
+        disposition.SetHttpFileName((items.Count == 1 ? ZipDownloadHelper.GetSafeName(items[0].Name) : "Jellyfin download " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture)) + ".zip");
         Response.Headers.ContentDisposition = disposition.ToString();
         Response.ContentType = "application/zip";
 
