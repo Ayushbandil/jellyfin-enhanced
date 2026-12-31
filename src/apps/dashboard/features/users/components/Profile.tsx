@@ -1,4 +1,4 @@
-import type { BaseItemDto, NameIdPair, SyncPlayUserAccessType, UserDto } from '@jellyfin/sdk/lib/generated-client';
+import type { NameIdPair, SyncPlayUserAccessType, UserDto } from '@jellyfin/sdk/lib/generated-client';
 import escapeHTML from 'escape-html';
 import React, { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -8,12 +8,12 @@ import Button from 'elements/emby-button/Button';
 import CheckBoxElement from 'elements/CheckBoxElement';
 import LinkButton from 'elements/emby-button/LinkButton';
 import Input from 'elements/emby-input/Input';
+import alert from 'components/alert';
 import loading from 'components/loading/loading';
 import SelectElement from 'elements/SelectElement';
 import { useAuthProviders } from 'apps/dashboard/features/users/api/useAuthProviders';
 import { usePasswordResetProviders } from 'apps/dashboard/features/users/api/usePasswordResetProviders';
 import { useLibraryMediaFolders } from 'apps/dashboard/features/users/api/useLibraryMediaFolders';
-import { useChannels } from 'apps/dashboard/features/users/api/useChannels';
 import { useUpdateUser } from 'apps/dashboard/features/users/api/useUpdateUser';
 import { useUpdateUserPolicy } from 'apps/dashboard/features/users/api/useUpdateUserPolicy';
 import { useNetworkConfig } from 'apps/dashboard/features/users/api/useNetworkConfig';
@@ -21,24 +21,20 @@ import Toast from 'apps/dashboard/components/Toast';
 
 import { DEFAULT_UPLOAD_LIMIT, setUploadPolicy, UPLOAD_LOGIN_ATTEMPTS, type UploadPolicy } from '../utils/uploadPolicy';
 
+import { hasFilePermission, isFileLibraryMissing, setFilePolicy } from '../utils/filePolicy';
+
+import FilePermission from './FilePermission';
 import UploadPermission from './UploadPermission';
 
 interface ProfileProps {
     userDto: UserDto;
 }
 
-type ResetProvider = BaseItemDto & {
-    checkedAttribute: string
-};
-
-const getCheckedElementDataIds = (elements: NodeListOf<Element>) => (
-    Array.prototype.filter.call(elements, e => e.checked)
-        .map(e => e.getAttribute('data-id'))
-);
+/** Keeps the settings from loading again while the libraries are on their way. */
+const NO_FOLDERS: { Id?: string }[] = [];
 
 const Profile = ({ userDto }: ProfileProps) => {
     const navigate = useNavigate();
-    const [ deleteFoldersAccess, setDeleteFoldersAccess ] = useState<ResetProvider[]>([]);
     const libraryMenu = useMemo(async () => ((await import('scripts/libraryMenu')).default), []);
 
     const [ authenticationProviderId, setAuthenticationProviderId ] = useState('');
@@ -46,8 +42,7 @@ const Profile = ({ userDto }: ProfileProps) => {
 
     const { data: authProviders, isSuccess: isAuthProvidersSuccess } = useAuthProviders();
     const { data: passwordResetProviders, isSuccess: isPasswordResetProvidersSuccess } = usePasswordResetProviders();
-    const { data: mediaFolders, isSuccess: isMediaFoldersSuccess } = useLibraryMediaFolders({ isHidden: false });
-    const { data: channels, isSuccess: isChannelsSuccess } = useChannels({ supportsMediaDeletion: true });
+    const { data: mediaFolders } = useLibraryMediaFolders({ isHidden: false });
     const { data: netConfig, isSuccess: isNetConfigSuccess } = useNetworkConfig();
 
     const [ isErrorToastOpen, setIsErrorToastOpen ] = useState(false);
@@ -60,11 +55,6 @@ const Profile = ({ userDto }: ProfileProps) => {
     const updateUserPolicy = useUpdateUserPolicy();
 
     const element = useRef<HTMLDivElement>(null);
-
-    const triggerChange = (select: HTMLInputElement) => {
-        const evt = new Event('change', { bubbles: false, cancelable: true });
-        select.dispatchEvent(evt);
-    };
 
     const loadAuthProviders = useCallback((page: HTMLDivElement, user: UserDto, providers: NameIdPair[]) => {
         const fldSelectLoginProvider = page.querySelector('.fldSelectLoginProvider') as HTMLDivElement;
@@ -81,38 +71,6 @@ const Profile = ({ userDto }: ProfileProps) => {
         const currentProviderId = user.Policy?.PasswordResetProviderId || '';
         setPasswordResetProviderId(currentProviderId);
     }, []);
-
-    const loadDeleteFolders = useCallback((page: HTMLDivElement, user: UserDto, folders: BaseItemDto[]) => {
-        let isChecked;
-        let checkedAttribute;
-        const itemsArr: ResetProvider[] = [];
-
-        for (const mediaFolder of folders) {
-            isChecked = user.Policy?.EnableContentDeletion || user.Policy?.EnableContentDeletionFromFolders?.indexOf(mediaFolder.Id || '') != -1;
-            checkedAttribute = isChecked ? ' checked="checked"' : '';
-            itemsArr.push({
-                ...mediaFolder,
-                checkedAttribute: checkedAttribute
-            });
-        }
-
-        if (channels?.Items) {
-            for (const channel of channels.Items) {
-                isChecked = user.Policy?.EnableContentDeletion || user.Policy?.EnableContentDeletionFromFolders?.indexOf(channel.Id || '') != -1;
-                checkedAttribute = isChecked ? ' checked="checked"' : '';
-                itemsArr.push({
-                    ...channel,
-                    checkedAttribute: checkedAttribute
-                });
-            }
-        }
-
-        setDeleteFoldersAccess(itemsArr);
-
-        const chkEnableDeleteAllFolders = page.querySelector('.chkEnableDeleteAllFolders') as HTMLInputElement;
-        chkEnableDeleteAllFolders.checked = user.Policy?.EnableContentDeletion || false;
-        triggerChange(chkEnableDeleteAllFolders);
-    }, [channels]);
 
     useEffect(() => {
         const page = element.current;
@@ -139,19 +97,6 @@ const Profile = ({ userDto }: ProfileProps) => {
             loadPasswordResetProviders(page, userDto, passwordResetProviders);
         }
     }, [passwordResetProviders, isPasswordResetProvidersSuccess, userDto, loadPasswordResetProviders]);
-
-    useEffect(() => {
-        const page = element.current;
-
-        if (!page) {
-            console.error('[useredit] Unexpected null page reference');
-            return;
-        }
-
-        if (userDto && isMediaFoldersSuccess && isChannelsSuccess && mediaFolders?.Items != null) {
-            loadDeleteFolders(page, userDto, mediaFolders.Items);
-        }
-    }, [userDto, mediaFolders, isMediaFoldersSuccess, isChannelsSuccess, channels, loadDeleteFolders]);
 
     useEffect(() => {
         const page = element.current;
@@ -246,14 +191,13 @@ const Profile = ({ userDto }: ProfileProps) => {
             user.Policy.ForceRemoteSourceTranscoding = (page.querySelector('.chkForceRemoteSourceTranscoding') as HTMLInputElement).checked;
             user.Policy.EnableContentDownloading = (page.querySelector('.chkEnableDownloading') as HTMLInputElement).checked;
             setUploadPolicy(page, user.Policy);
+            setFilePolicy(page, user.Policy);
             user.Policy.EnableRemoteAccess = (page.querySelector('.chkRemoteAccess') as HTMLInputElement).checked;
             user.Policy.RemoteClientBitrateLimit = Math.floor(1e6 * parseFloat((page.querySelector('#txtRemoteClientBitrateLimit') as HTMLInputElement).value || '0'));
             user.Policy.LoginAttemptsBeforeLockout = parseInt((page.querySelector('#txtLoginAttemptsBeforeLockout') as HTMLInputElement).value || '0', 10);
             user.Policy.MaxActiveSessions = parseInt((page.querySelector('#txtMaxActiveSessions') as HTMLInputElement).value || '0', 10);
             user.Policy.AuthenticationProviderId = (page.querySelector('#selectLoginProvider') as HTMLSelectElement).value;
             user.Policy.PasswordResetProviderId = (page.querySelector('#selectPasswordResetProvider') as HTMLSelectElement).value;
-            user.Policy.EnableContentDeletion = (page.querySelector('.chkEnableDeleteAllFolders') as HTMLInputElement).checked;
-            user.Policy.EnableContentDeletionFromFolders = user.Policy.EnableContentDeletion ? [] : getCheckedElementDataIds(page.querySelectorAll('.chkFolder'));
             user.Policy.SyncPlayAccess = (page.querySelector('#selectSyncPlayAccess') as HTMLSelectElement).value as SyncPlayUserAccessType;
 
             updateUser.mutate({ userId: user.Id, userDto: user }, {
@@ -280,8 +224,10 @@ const Profile = ({ userDto }: ProfileProps) => {
         };
 
         const onSubmit = (e: Event) => {
-            loading.show();
-            if (userDto) {
+            if (isFileLibraryMissing(page)) {
+                void alert(globalize.translate('MessageChooseFileLibrary'));
+            } else if (userDto) {
+                loading.show();
                 saveUser(userDto);
             }
             e.preventDefault();
@@ -293,20 +239,20 @@ const Profile = ({ userDto }: ProfileProps) => {
             window.history.back();
         };
 
-        (page.querySelector('.chkEnableDeleteAllFolders') as HTMLInputElement).addEventListener('change', function (this: HTMLInputElement) {
-            (page.querySelector('.deleteAccess') as HTMLDivElement).classList.toggle('hide', this.checked);
-        });
-
         const chkEnableUploading = page.querySelector('.chkEnableUploading') as HTMLInputElement;
         const onEnableUploadingChange = () => {
             (page.querySelector('#fldUploadLimit') as HTMLDivElement).classList.toggle('hide', !chkEnableUploading.checked);
-
-            // Accounts that can upload should not allow endless guesses
+            limitLoginAttempts();
+        };
+        // Accounts that can upload or change files should not allow endless guesses
+        const limitLoginAttempts = () => {
             const txtLoginAttempts = page.querySelector('#txtLoginAttemptsBeforeLockout') as HTMLInputElement;
-            if (chkEnableUploading.checked && txtLoginAttempts.value === '-1') {
+            if ((chkEnableUploading.checked || hasFilePermission(page)) && txtLoginAttempts.value === '-1') {
                 txtLoginAttempts.value = String(UPLOAD_LOGIN_ATTEMPTS);
             }
         };
+        const filePermission = page.querySelector('.filePermission') as HTMLDivElement;
+        filePermission.addEventListener('change', limitLoginAttempts);
         chkEnableUploading.addEventListener('change', onEnableUploadingChange);
 
         (page.querySelector('.editUserProfileForm') as HTMLFormElement).addEventListener('submit', onSubmit);
@@ -314,6 +260,7 @@ const Profile = ({ userDto }: ProfileProps) => {
 
         return () => {
             chkEnableUploading.removeEventListener('change', onEnableUploadingChange);
+            filePermission.removeEventListener('change', limitLoginAttempts);
             (page.querySelector('.editUserProfileForm') as HTMLFormElement).removeEventListener('submit', onSubmit);
             (page.querySelector('#btnCancel') as HTMLButtonElement).removeEventListener('click', onBtnCancelClick);
         };
@@ -500,29 +447,6 @@ const Profile = ({ userDto }: ProfileProps) => {
                     </div>
                 </div>
                 <div className='verticalSection'>
-                    <h2 className='checkboxListLabel' style={{ marginBottom: '1em' }}>
-                        {globalize.translate('HeaderAllowMediaDeletionFrom')}
-                    </h2>
-                    <div className='checkboxList paperList checkboxList-paperList'>
-                        <CheckBoxElement
-                            labelClassName='checkboxContainer'
-                            className='chkEnableDeleteAllFolders'
-                            title='AllLibraries'
-                        />
-                        <div className='deleteAccess'>
-                            {deleteFoldersAccess.map(Item => (
-                                <CheckBoxElement
-                                    key={Item.Id}
-                                    className='chkFolder'
-                                    itemId={Item.Id}
-                                    itemName={Item.Name}
-                                    itemCheckedAttribute={Item.checkedAttribute}
-                                />
-                            ))}
-                        </div>
-                    </div>
-                </div>
-                <div className='verticalSection'>
                     <h2 className='checkboxListLabel'>
                         {globalize.translate('HeaderRemoteControl')}
                     </h2>
@@ -553,6 +477,7 @@ const Profile = ({ userDto }: ProfileProps) => {
                     </div>
                 </div>
                 <UploadPermission />
+                <FilePermission folders={mediaFolders?.Items ?? NO_FOLDERS} policy={userDto.Policy} />
                 <div className='checkboxContainer checkboxContainer-withDescription' id='fldIsEnabled'>
                     <CheckBoxElement
                         className='chkDisabled'

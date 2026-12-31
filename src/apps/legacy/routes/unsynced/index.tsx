@@ -1,4 +1,5 @@
 import ContentCopy from '@mui/icons-material/ContentCopy';
+import DriveFileMove from '@mui/icons-material/DriveFileMove';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import { useQuery } from '@tanstack/react-query';
@@ -24,6 +25,7 @@ import './unsynced.scss';
 const MAX_FILES = 20;
 
 interface WaitingFile {
+    Key: string
     Id?: string | null
     Name: string
     Uploader: string
@@ -40,6 +42,7 @@ interface WaitingFolder {
     Library?: string | null
     Path?: string | null
     IsNew: boolean
+    CanMove: boolean
     Sources: { Uploader: string, Path: string }[]
     Files: WaitingFile[]
 }
@@ -48,6 +51,8 @@ interface WaitingUploads {
     Folders: WaitingFolder[]
     OtherFiles: number
 }
+
+const getHelp = (isAdministrator?: boolean) => (isAdministrator ? 'UnsyncedPageHelpAdmin' : 'UnsyncedPageHelp');
 
 const isNotAllowed = (error: unknown) => isAxiosError(error) && error.response?.status === 403;
 
@@ -118,9 +123,21 @@ const FileRow: FC<{ file: WaitingFile, serverId?: string | null }> = ({ file, se
     );
 };
 
+const moveUploads = (serverId: string, folders: WaitingFolder[]) => {
+    const Keys = folders.filter(folder => folder.CanMove).flatMap(folder => folder.Files.map(file => file.Key));
+    import('components/files/fileManager')
+        .then(({ runFileJob }) => runFileJob(serverId, 'MoveUploads', { Keys }))
+        .catch(err => {
+            console.error('[UnsyncedPage] failed to move the uploads', err);
+        });
+};
+
 const FolderSection: FC<{ folder: WaitingFolder, serverId?: string | null }> = ({ folder, serverId }) => {
     const [ isExpanded, setIsExpanded ] = useState(false);
     const onShowAll = useCallback(() => setIsExpanded(true), []);
+    const onMove = useCallback(() => {
+        if (serverId) moveUploads(serverId, [ folder ]);
+    }, [ folder, serverId ]);
     const size = folder.Files.reduce((sum, file) => sum + file.Size, 0);
     const files = isExpanded ? folder.Files : folder.Files.slice(0, MAX_FILES);
 
@@ -136,6 +153,11 @@ const FolderSection: FC<{ folder: WaitingFolder, serverId?: string | null }> = (
                 {globalize.translate('UnsyncedFiles', folder.Files.length)} · {getReadableSize(size)}
             </div>
 
+            {folder.CanMove && (
+                <Button className='unsyncedMove' variant='contained' startIcon={<DriveFileMove />} onClick={onMove}>
+                    {globalize.translate('UnsyncedMove')}
+                </Button>
+            )}
             {folder.Sources.map(source => (
                 <CopyPath key={source.Path} label={globalize.translate('UnsyncedFrom', source.Uploader)} path={source.Path} />
             ))}
@@ -185,7 +207,11 @@ const UnsyncedPage: FC = () => {
         retry: (count, err) => !isNotAllowed(err) && count < 2
     });
 
-    const help = user?.Policy?.IsAdministrator ? 'UnsyncedPageHelpAdmin' : 'UnsyncedPageHelp';
+    const movable = data?.Folders.filter(folder => folder.CanMove) ?? [];
+    const onMoveAll = useCallback(() => {
+        if (user?.ServerId && data) moveUploads(user.ServerId, data.Folders);
+    }, [ data, user?.ServerId ]);
+    const help = movable.length ? 'UnsyncedPageHelpMove' : getHelp(user?.Policy?.IsAdministrator);
 
     return (
         <Page
@@ -199,6 +225,11 @@ const UnsyncedPage: FC = () => {
                 {isError && <p>{globalize.translate(isNotAllowed(error) ? 'UploadErrorNotAllowed' : 'UploadErrorUnavailable')}</p>}
                 {data && (
                     <p>{globalize.translate(data.Folders.length || data.OtherFiles ? help : 'UnsyncedNone')}</p>
+                )}
+                {movable.length > 1 && (
+                    <Button variant='contained' startIcon={<DriveFileMove />} onClick={onMoveAll}>
+                        {globalize.translate('UnsyncedMoveAll')}
+                    </Button>
                 )}
                 {data?.Folders.map(folder => (
                     <FolderSection

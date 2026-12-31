@@ -15,6 +15,7 @@ import { playbackManager } from './playback/playbackmanager';
 import toast from './toast/toast';
 import * as userSettings from '../scripts/settings/userSettings';
 import { canDownloadAll, downloadAsZip } from '../scripts/zipDownload';
+import { canMoveItem } from './files/fileApi';
 import { getSelectableElement } from './multiSelect/selectable';
 
 function getDeleteLabel(type) {
@@ -196,6 +197,19 @@ export async function getCommands(options) {
                 icon: 'content_copy'
             });
         }
+    }
+
+    if (canMoveItem(item) && options.deleteItem !== false) {
+        commands.push({
+            name: globalize.translate('FilesMoveToFolder'),
+            id: 'movefile',
+            icon: 'drive_file_move'
+        });
+        commands.push({
+            name: globalize.translate('ButtonRename'),
+            id: 'renamefile',
+            icon: 'drive_file_rename_outline'
+        });
     }
 
     if (item.CanDelete && options.deleteItem !== false) {
@@ -523,6 +537,14 @@ function executeCommand(item, id, options) {
             case 'instantmix':
                 playbackManager.instantMix(item);
                 getResolveFunction(resolve, id)();
+                break;
+            case 'movefile':
+                import('./files/fileManager').then(({ moveFiles }) => moveFiles(serverId, [itemId]))
+                    .then(isMoved => getResolveFunction(resolve, id, isMoved)(), getResolveFunction(resolve, id));
+                break;
+            case 'renamefile':
+                import('./files/fileManager').then(({ renameFile }) => renameFile(item))
+                    .then(isRenamed => getResolveFunction(resolve, id, isRenamed)(), getResolveFunction(resolve, id));
                 break;
             case 'delete':
                 deleteItem(apiClient, item).then(getResolveFunction(resolve, id, true, true, itemId), getResolveFunction(resolve, id));

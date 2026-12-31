@@ -9,8 +9,11 @@ import Button from '../../../../elements/emby-button/Button';
 import AccessContainer from '../../../../components/dashboard/users/AccessContainer';
 import CheckBoxElement from '../../../../elements/CheckBoxElement';
 import Page from '../../../../components/Page';
+import alert from '../../../../components/alert';
 import Toast from 'apps/dashboard/components/Toast';
+import FilePermission from 'apps/dashboard/features/users/components/FilePermission';
 import UploadPermission from 'apps/dashboard/features/users/components/UploadPermission';
+import { hasFilePermission, isFileLibraryMissing, setFilePolicy } from 'apps/dashboard/features/users/utils/filePolicy';
 import { setUploadPolicy, UPLOAD_LOGIN_ATTEMPTS } from 'apps/dashboard/features/users/utils/uploadPolicy';
 
 import { useLibraryMediaFolders } from 'apps/dashboard/features/users/api/useLibraryMediaFolders';
@@ -158,7 +161,8 @@ const UserNew = () => {
                     }
 
                     setUploadPolicy(page, user.Policy);
-                    if ((page.querySelector('.chkEnableUploading') as HTMLInputElement).checked) {
+                    setFilePolicy(page, user.Policy);
+                    if ((page.querySelector('.chkEnableUploading') as HTMLInputElement).checked || hasFilePermission(page)) {
                         user.Policy.LoginAttemptsBeforeLockout = UPLOAD_LOGIN_ATTEMPTS;
                     }
 
@@ -183,8 +187,12 @@ const UserNew = () => {
         };
 
         const onSubmit = (e: Event) => {
-            loading.show();
-            saveUser();
+            if (isFileLibraryMissing(page)) {
+                void alert(globalize.translate('MessageChooseFileLibrary'));
+            } else {
+                loading.show();
+                saveUser();
+            }
             e.preventDefault();
             e.stopPropagation();
             return false;
@@ -298,6 +306,7 @@ const UserNew = () => {
                         ))}
                     </AccessContainer>
                     <UploadPermission />
+                    <FilePermission folders={mediaFoldersItems} />
                     <div>
                         <Button
                             type='submit'

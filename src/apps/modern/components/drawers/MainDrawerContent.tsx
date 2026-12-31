@@ -2,6 +2,7 @@ import CloudUpload from '@mui/icons-material/CloudUpload';
 import Favorite from '@mui/icons-material/Favorite';
 import Home from '@mui/icons-material/Home';
 import PhotoAlbum from '@mui/icons-material/PhotoAlbum';
+import RestoreFromTrash from '@mui/icons-material/RestoreFromTrash';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import Icon from '@mui/material/Icon';
@@ -14,6 +15,7 @@ import ListSubheader from '@mui/material/ListSubheader';
 import React, { type FC } from 'react';
 import { useLocation } from 'react-router-dom';
 
+import { canSeeFilesPage } from 'components/files/fileApi';
 import ListItemLink from 'components/ListItemLink';
 import { appRouter } from 'components/router/appRouter';
 import { useUserViews } from 'hooks/api/useUserViews';
@@ -104,6 +106,16 @@ const MainDrawerContent: FC<MainDrawerContentProps> = ({
                                 <CloudUpload />
                             </ListItemIcon>
                             <ListItemText primary={globalize.translate('Unsynced')} />
+                        </ListItemLink>
+                    </ListItem>
+                )}
+                {canSeeFilesPage(user) && (
+                    <ListItem disablePadding>
+                        <ListItemLink to='/files'>
+                            <ListItemIcon>
+                                <RestoreFromTrash />
+                            </ListItemIcon>
+                            <ListItemText primary={globalize.translate('FilesPage')} />
                         </ListItemLink>
                     </ListItem>
                 )}

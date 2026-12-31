@@ -7,6 +7,7 @@ import Download from '@mui/icons-material/Download';
 import Edit from '@mui/icons-material/Edit';
 import Logout from '@mui/icons-material/Logout';
 import PhonelinkLock from '@mui/icons-material/PhonelinkLock';
+import RestoreFromTrash from '@mui/icons-material/RestoreFromTrash';
 import Settings from '@mui/icons-material/Settings';
 import Storage from '@mui/icons-material/Storage';
 import Divider from '@mui/material/Divider';
@@ -18,6 +19,7 @@ import React, { FC, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 
 import { appHost } from 'components/apphost';
+import { canSeeFilesPage } from 'components/files/fileApi';
 import { AppFeature } from 'constants/appFeature';
 import { useApi } from 'hooks/useApi';
 import { useQuickConnectEnabled } from 'hooks/useQuickConnect';
@@ -116,6 +118,20 @@ const AppUserMenu: FC<AppUserMenuProps> = ({
                     </ListItemIcon>
                     <ListItemText>
                         {globalize.translate('Unsynced')}
+                    </ListItemText>
+                </MenuItem>
+            )}
+            {canSeeFilesPage(user) && (
+                <MenuItem
+                    component={Link}
+                    to='/files'
+                    onClick={onMenuClose}
+                >
+                    <ListItemIcon>
+                        <RestoreFromTrash />
+                    </ListItemIcon>
+                    <ListItemText>
+                        {globalize.translate('FilesPage')}
                     </ListItemText>
                 </MenuItem>
             )}

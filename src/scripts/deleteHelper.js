@@ -48,22 +48,36 @@ function getDeletionConfirmContent(item) {
     };
 }
 
+/** Whether deleting an item moves its files to Jellyfin Deleted. Collections and playlists are only lists. */
+export const isLibraryFile = item => (
+    ![ BaseItemKind.BoxSet, BaseItemKind.Playlist ].includes(item.Type)
+    && !item.ChannelId
+    && item.LocationType === 'FileSystem'
+);
+
 export function deleteItem(options) {
     const item = options.item;
     const parentId = item.SeasonId || item.SeriesId || item.ParentId;
 
     const apiClient = ServerConnections.getApiClient(item.ServerId);
+    const onDeleted = function () {
+        if (options.navigate) {
+            if (parentId) {
+                appRouter.showItem(parentId, item.ServerId);
+            } else {
+                appRouter.goHome();
+            }
+        }
+    };
+
+    if (isLibraryFile(item)) {
+        return import('components/files/fileManager')
+            .then(({ deleteFiles }) => deleteFiles(item.ServerId, [item.Id], item.Name))
+            .then(isDeleted => (isDeleted ? onDeleted() : Promise.reject(new Error('Not deleted'))));
+    }
 
     return confirm(getDeletionConfirmContent(item)).then(function () {
-        return apiClient.deleteItem(item.Id).then(function () {
-            if (options.navigate) {
-                if (parentId) {
-                    appRouter.showItem(parentId, item.ServerId);
-                } else {
-                    appRouter.goHome();
-                }
-            }
-        }, function (err) {
+        return apiClient.deleteItem(item.Id).then(onDeleted, function (err) {
             const result = function () {
                 return Promise.reject(err);
             };

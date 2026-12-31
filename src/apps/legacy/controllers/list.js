@@ -902,6 +902,13 @@ class ItemsView {
             });
         }
 
+        function newFolder() {
+            const parent = self.currentItem;
+            import('components/files/fileManager').then(({ createFolder }) => createFolder(parent)).catch(err => {
+                console.error('[list] failed to make a folder', err);
+            });
+        }
+
         function onUploadsShown(_e, folderId) {
             if (self.currentItem?.Id === folderId) self.itemsContainer?.refreshItems();
         }
@@ -1067,6 +1074,7 @@ class ItemsView {
 
                 updateDownloadAllButton(item);
                 updateUploadButton(item);
+                hideOrShowAll(view.querySelectorAll('.btnNewFolder'), !item?.CanOrganize || !!params.type);
 
                 if (item && playbackManager.canQueue(item)) {
                     // Show Queue button
@@ -1083,6 +1091,7 @@ class ItemsView {
                 bindAll(view.querySelectorAll('.btnShuffle'), 'click', shuffle);
                 bindAll(view.querySelectorAll('.btnDownloadAll'), 'click', downloadAll);
                 bindAll(view.querySelectorAll('.btnUpload'), 'click', upload);
+                bindAll(view.querySelectorAll('.btnNewFolder'), 'click', newFolder);
             }
 
             Events.off(uploadManager, 'uploadsshown', onUploadsShown);

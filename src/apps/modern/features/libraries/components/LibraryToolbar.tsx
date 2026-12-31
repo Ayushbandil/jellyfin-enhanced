@@ -22,6 +22,7 @@ import DownloadAllButton from './DownloadAllButton';
 import FilterButton from './filter/FilterButton';
 import LibraryViewMenu from './LibraryViewMenu';
 import NewCollectionButton from './NewCollectionButton';
+import NewFolderButton from './NewFolderButton';
 import NewPlaylistButton from './NewPlaylistButton';
 import Pagination from './Pagination';
 import PlayAllButton from './PlayAllButton';
@@ -232,6 +233,10 @@ const LibraryToolbar: FC = () => {
 
                                 {item && uploadInfo && (
                                     <UploadButton item={item} info={uploadInfo} />
+                                )}
+
+                                {item && canUpload && (item as { CanOrganize?: boolean }).CanOrganize && (
+                                    <NewFolderButton item={item} />
                                 )}
                             </ButtonGroup>
 

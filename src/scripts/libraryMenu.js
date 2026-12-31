@@ -17,12 +17,14 @@ import { appRouter } from '../components/router/appRouter';
 import { appHost } from '../components/apphost';
 import { playbackManager } from '../components/playback/playbackmanager';
 import { pluginManager } from '../components/pluginManager';
+import { canSeeFilesPage } from '../components/files/fileApi';
 import groupSelectionMenu from '../plugins/syncPlay/ui/groupSelectionMenu';
 import browser from './browser';
 import imageHelper from '../utils/image';
 import { getMenuLinks } from '../scripts/settings/webSettings';
 import Dashboard, { pageClassOn } from '../utils/dashboard';
 import Events from '../utils/events.ts';
+import { canSeeWaitingUploads } from '../utils/unsynced';
 import { getParameterByName } from '../utils/url.ts';
 import datetime from '../scripts/datetime';
 
@@ -327,8 +329,12 @@ function refreshLibraryInfoInDrawer(user) {
         html += `<a is="emby-linkbutton" class="navMenuOption lnkMediaFolder" data-itemid="memories" href="#/memories"><span class="material-icons navMenuOptionIcon photo_album" aria-hidden="true"></span><span class="navMenuOptionText">${globalize.translate('Memories')}</span></a>`;
     }
 
-    if (user.localUser?.Policy.IsAdministrator || user.localUser?.Policy.EnableContentUploading) {
+    if (canSeeWaitingUploads(user.localUser)) {
         html += `<a is="emby-linkbutton" class="navMenuOption lnkMediaFolder" data-itemid="unsynced" href="#/unsynced"><span class="material-icons navMenuOptionIcon cloud_upload" aria-hidden="true"></span><span class="navMenuOptionText">${globalize.translate('Unsynced')}</span></a>`;
+    }
+
+    if (canSeeFilesPage(user.localUser)) {
+        html += `<a is="emby-linkbutton" class="navMenuOption lnkMediaFolder" data-itemid="files" href="#/files"><span class="material-icons navMenuOptionIcon restore_from_trash" aria-hidden="true"></span><span class="navMenuOptionText">${globalize.translate('FilesPage')}</span></a>`;
     }
 
     // placeholder for custom menu links

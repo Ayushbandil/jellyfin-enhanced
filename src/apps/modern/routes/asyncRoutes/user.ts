@@ -13,6 +13,7 @@ export const ASYNC_USER_ROUTES: AsyncRoute[] = [
     { path: 'playlists', type: AppType.Modern },
     { path: 'mixed', type: AppType.Modern },
     { path: 'mypreferencesdisplay', page: 'user/display', type: AppType.Modern },
+    { path: 'files' },
     { path: 'memories' },
     { path: 'memories/game' },
     { path: 'mypreferencesmenu', page: 'user/settings' },

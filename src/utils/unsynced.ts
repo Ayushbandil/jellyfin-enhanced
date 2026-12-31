@@ -3,6 +3,7 @@ import type { ItemFilter } from '@jellyfin/sdk/lib/generated-client/models/item-
 import type { ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models/item-sort-by';
 import type { UserDto } from '@jellyfin/sdk/lib/generated-client/models/user-dto';
 
+import { canOrganizeFiles } from 'components/files/fileApi';
 import type { LibraryViewSettings } from 'types/library';
 import { LibraryTab } from 'types/libraryTab';
 
@@ -33,4 +34,5 @@ export const withUnsyncedFirst = (sortBy: ItemSortBy[]) => [ UNSYNCED_ORDER, ...
 export const canSeeWaitingUploads = (user?: UserDto) => (
     !!user?.Policy?.IsAdministrator
     || !!(user?.Policy as { EnableContentUploading?: boolean } | undefined)?.EnableContentUploading
+    || canOrganizeFiles(user)
 );

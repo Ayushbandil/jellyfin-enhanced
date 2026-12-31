@@ -14,8 +14,10 @@ import dom from '../../utils/dom';
 import './multiSelect.scss';
 import alert from '../alert';
 import confirm from '../confirm/confirm';
+import { canDeleteFiles, canMoveItem, canOrganizeFiles } from '../files/fileApi';
 import itemHelper from '../itemHelper';
 import datetime from '../../scripts/datetime';
+import { isLibraryFile } from '../../scripts/deleteHelper';
 import { downloadAsZip } from '../../scripts/zipDownload';
 import { getSelectableElement, SELECTABLE_SELECTOR } from './selectable';
 
@@ -273,7 +275,16 @@ function showMenuForSelectedItems(e) {
             });
 
             // TODO: Be more dynamic based on what is selected
-            if (user.Policy.EnableContentDeletion) {
+            if (canOrganizeFiles(user) && canMoveItem(firstItem)) {
+                menuItems.push({
+                    name: globalize.translate('FilesMoveToFolder'),
+                    id: 'movefiles',
+                    icon: 'drive_file_move'
+                });
+            }
+
+            const isFile = isLibraryFile(firstItem);
+            if (isFile ? firstItem.CanDelete || canDeleteFiles(user) : user.Policy.EnableContentDeletion) {
                 menuItems.push({
                     name: globalize.translate('Delete'),
                     id: 'delete',
@@ -377,7 +388,23 @@ function showMenuForSelectedItems(e) {
                             case 'download':
                                 downloadSelection(apiClient, firstItem);
                                 break;
+                            case 'movefiles':
+                                import('../files/fileManager').then(({ moveFiles }) => moveFiles(serverId, items)).then(isMoved => {
+                                    if (isMoved) hideSelections();
+                                }).catch(err => {
+                                    console.error('[multiSelect] failed to move the files', err);
+                                });
+                                break;
                             case 'delete':
+                                if (isFile) {
+                                    // The selection stays if the user cancels
+                                    import('../files/fileManager').then(({ deleteFiles }) => deleteFiles(serverId, items, items.length === 1 ? firstItem.Name : undefined)).then(isDeleted => {
+                                        if (isDeleted) hideSelections();
+                                    }).catch(err => {
+                                        console.error('[multiSelect] failed to delete the files', err);
+                                    });
+                                    break;
+                                }
                                 deleteItems(apiClient, items).then(dispatchNeedsRefresh);
                                 hideSelections();
                                 dispatchNeedsRefresh();
