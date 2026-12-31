@@ -192,18 +192,21 @@ async function prepare(apiClient, itemId, option) {
  * Lets the user choose the size of a video, and prepares it.
  * @param {string} serverId The server.
  * @param {string} itemId The item, of any type.
+ * @param {Function} [onAsk] Called before a window opens.
  * @returns {Promise<{isCancelled?: boolean, url?: string, suffix?: string}>} Without url, the original is wanted.
  */
-export async function chooseVideoSize(serverId, itemId) {
+export async function chooseVideoSize(serverId, itemId, onAsk) {
     const apiClient = ServerConnections.getApiClient(serverId);
     const options = await getOptions(apiClient, itemId);
     if (options.length && await isMissing(apiClient, itemId)) {
+        onAsk?.();
         await alert(globalize.translate('MessageDownloadFilesMissing'));
         return { isCancelled: true };
     }
 
     if (options.length < 2) return {};
 
+    onAsk?.();
     const id = await askForSize(options);
     if (!id) return { isCancelled: true };
     if (id === ORIGINAL) return {};

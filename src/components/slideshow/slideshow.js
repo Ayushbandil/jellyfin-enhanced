@@ -19,6 +19,7 @@ import dom from '../../utils/dom';
 import Events from '../../utils/events';
 import globalize from '../../lib/globalize';
 import datetime from '../../scripts/datetime';
+import { isAndroidApp } from '../../scripts/phoneDownload';
 import { playbackManager } from '../playback/playbackmanager';
 import { appRouter } from '../router/appRouter';
 
@@ -896,12 +897,23 @@ export default function (options) {
     /**
      * Starts a download for the currently displayed slide.
      */
-    function download() {
+    async function download() {
         const imageInfo = getCurrentImageInfo();
+        const { download: downloadFiles } = await import('../../scripts/fileDownloader');
 
-        import('../../scripts/fileDownloader').then((fileDownloader) => {
-            fileDownloader.download([imageInfo]);
-        });
+        let release;
+        let isStarted = false;
+        try {
+            isStarted = await downloadFiles([ imageInfo ], () => {
+                isMenuOpen = true;
+                release = galleryVideo?.item ? galleryVideo.hold() : undefined;
+            });
+        } finally {
+            isMenuOpen = false;
+            // The Android app opens the browser for the file, and nobody watches a page in the background
+            // eslint-disable-next-line compat/compat
+            release?.(document.visibilityState !== 'hidden' && !(isStarted && isAndroidApp()));
+        }
     }
 
     /**

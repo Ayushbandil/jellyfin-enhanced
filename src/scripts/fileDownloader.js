@@ -10,13 +10,14 @@ import { chooseVideoSize } from './videoDownload';
 /**
  * Downloads files. A single video asks for its size first if it can be made smaller.
  * @param {object[]} items The files.
+ * @param {Function} [onAsk] Called before a window opens, not if the download starts right away.
  * @returns {Promise<boolean>} True if the download was started.
  */
-export async function download(items) {
+export async function download(items, onAsk) {
     let isConverted = false;
     if (items.length === 1 && !items[0].isZip) {
         const [ item ] = items;
-        const { isCancelled, url, suffix } = await chooseVideoSize(item.serverId, item.itemId);
+        const { isCancelled, url, suffix } = await chooseVideoSize(item.serverId, item.itemId, onAsk);
         if (isCancelled) return false;
         if (url) {
             isConverted = true;

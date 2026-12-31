@@ -128,6 +128,7 @@ export default class GalleryVideo {
         this.item = null;
         this.loading = false;
         this.failed = false;
+        this.isHeld = false;
         // Counts the requests, so that late answers for an earlier video are ignored
         this.request = 0;
         this.stalls = new StallMonitor();
@@ -258,6 +259,12 @@ export default class GalleryVideo {
     }
 
     async play() {
+        if (this.isHeld) {
+            this.loading = false;
+            this.onChange();
+            return;
+        }
+
         try {
             await this.element.play();
         } catch (err) {
@@ -270,6 +277,24 @@ export default class GalleryVideo {
 
     pause() {
         this.element.pause();
+    }
+
+    /**
+     * Pauses the video while a window covers it, also when it is still loading.
+     * @returns {Function} Ends the pause. Called with true, a video that was playing goes on.
+     */
+    hold() {
+        const { item } = this;
+        const wasPlaying = !this.element.paused || (this.loading && !this.started);
+        this.isHeld = true;
+        this.pause();
+
+        return shouldResume => {
+            this.isHeld = false;
+            if (!shouldResume || !wasPlaying || !item || this.item !== item) return;
+            if (this.failed || this.suspended || !this.element.paused) return;
+            this.play().catch(() => this.#fail());
+        };
     }
 
     togglePlay() {
