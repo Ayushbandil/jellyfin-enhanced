@@ -50,6 +50,8 @@ export interface Game {
     Id: string
     IsReady: boolean
     Streak: number
+    /** The points of all rounds. */
+    Points: number
     Questions: Question[]
 }
 
@@ -59,30 +61,51 @@ interface Move {
     help?: Help
 }
 
-const getKey = (userId: string | undefined, isExtra: boolean) => [ 'User', userId, 'MemoryGame', isExtra ? 'extra' : new Date().toDateString() ];
+export interface Score {
+    Name: string
+    Points: number
+    IsMe: boolean
+}
 
-/** Gets the round of today, or the one for practice. */
-export const useMemoryGame = (isExtra = false) => {
+const getKey = (userId: string | undefined) => [ 'User', userId, 'MemoryGame', new Date().toDateString() ];
+const SCORES_KEY = 'MemoryScores';
+
+/** Gets the open round. */
+export const useMemoryGame = () => {
     const { userId, isEnabled, request } = useRequest();
     return useQuery({
-        queryKey: getKey(userId, isExtra),
-        queryFn: ({ signal }) => request<Game>('get', '/Memories/Game', { params: { extra: isExtra }, signal }),
+        queryKey: getKey(userId),
+        queryFn: ({ signal }) => request<Game>('get', '/Memories/Game', { signal }),
         refetchInterval: ({ state }) => (state.data?.IsReady === false ? 5000 : false),
         enabled: isEnabled
     });
 };
 
-/** Answers a question or gets help with it. Without a move, another round for practice starts. */
-export const useMemoryMove = (isExtra: boolean) => {
+/** Gets the points of everyone who has played. */
+export const useMemoryScores = () => {
+    const { userId, isEnabled, request } = useRequest();
+    return useQuery({
+        queryKey: [ 'User', userId, SCORES_KEY ],
+        queryFn: ({ signal }) => request<Score[]>('get', '/Memories/Scores', { signal }),
+        staleTime: 0,
+        enabled: isEnabled
+    });
+};
+
+/** Answers a question or gets help with it. Without a move, the next round starts. */
+export const useMemoryMove = () => {
     const { userId, request } = useRequest();
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (move: Move | null) => {
             if (!move) return request<Game>('post', '/Memories/Game');
             const path = `/Memories/Game/${move.number}` + (move.help ? `/Help/${move.help}` : '');
-            return request<Game>('post', path, { params: { extra: isExtra }, data: move.guess });
+            return request<Game>('post', path, { data: move.guess });
         },
-        onSuccess: (game, move) => queryClient.setQueryData(getKey(userId, isExtra || !move), game),
+        onSuccess: (game, move) => {
+            queryClient.setQueryData(getKey(userId), game);
+            if (move?.guess) void queryClient.invalidateQueries({ queryKey: [ 'User', userId, SCORES_KEY ] });
+        },
         onError: () => toast(globalize.translate('ErrorDefault'))
     });
 };

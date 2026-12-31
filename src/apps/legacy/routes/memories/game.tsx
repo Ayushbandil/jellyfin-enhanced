@@ -9,11 +9,10 @@ import globalize from 'lib/globalize';
 
 import 'components/memories/memories.scss';
 
-/** Five photos a day to guess, and more rounds just for fun. */
+/** Photos to guess, with the points after every five of them. */
 const MemoryGamePage: FC = () => {
-    const [ isExtra, setIsExtra ] = useState(false);
-    const { data: game, isPending, isError } = useMemoryGame(isExtra);
-    const { mutate, isPending: isSending } = useMemoryMove(isExtra);
+    const { data: game, isPending, isError } = useMemoryGame();
+    const { mutate, isPending: isSending } = useMemoryMove();
     // The answered question that is still on the screen
     const [ shown, setShown ] = useState<number>();
 
@@ -28,17 +27,12 @@ const MemoryGamePage: FC = () => {
     }, [ mutate, number ]);
     const onHelp = useCallback((help: Help) => mutate({ number, help }), [ mutate, number ]);
     const onNext = useCallback(() => setShown(undefined), []);
-    const onExtra = useCallback(() => {
-        mutate(null, { onSuccess: () => {
-            setShown(undefined);
-            setIsExtra(true);
-        } });
-    }, [ mutate ]);
+    const onMore = useCallback(() => mutate(null, { onSuccess: () => setShown(undefined) }), [ mutate ]);
 
     return (
         <Page
             id='memoryGamePage'
-            title={globalize.translate(isExtra ? 'MemoryGameExtraTitle' : 'MemoryGame')}
+            title={globalize.translate('MemoryGame')}
             className='mainAnimatedPage libraryPage noSecondaryNavPage allLibraryPage'
         >
             <div className='padded-left padded-right padded-bottom-page'>
@@ -52,14 +46,13 @@ const MemoryGamePage: FC = () => {
                         key={game.Id + number + (game.Questions[number].Kind === 'Door')}
                         game={game}
                         number={number}
-                        isExtra={isExtra}
                         isPending={isSending}
                         onGuess={onGuess}
                         onHelp={onHelp}
                         onNext={onNext}
                     />
                 ) : (
-                    <GameResult game={game} isExtra={isExtra} isPending={isSending} onExtra={onExtra} />
+                    <GameResult game={game} isPending={isSending} onNext={onMore} />
                 ))}
             </div>
         </Page>

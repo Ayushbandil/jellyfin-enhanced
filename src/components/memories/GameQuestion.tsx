@@ -1,4 +1,3 @@
-import Button from '@mui/material/Button';
 import classNames from 'classnames';
 import React, { type FC, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -6,6 +5,7 @@ import { useApi } from 'hooks/useApi';
 import globalize from 'lib/globalize';
 
 import GamePhoto from './GamePhoto';
+import GameScreen from './GameScreen';
 import { getCheer, getOptionText, getStoryText } from './gameText';
 import { openMemory } from './openMemory';
 import { useHideMemory } from './useMemories';
@@ -14,7 +14,13 @@ import type { Game, Help } from './useMemoryGame';
 /** How large the detail is at each stage of a zoomed photo. */
 const ZOOM = [ 9, 6, 4, 2.5, 1.5 ];
 const STAGE_SECONDS = 5;
-const HELP_COST = 200;
+const HELP_COST = 2;
+
+const DOOR_ICONS: Record<string, string> = { Day: 'today', Visit: 'repeat', Time: 'schedule', When: 'date_range', Once: 'place' };
+/** Longer titles get smaller letters. */
+const LONG_OPTION = 20;
+/** Three options as short as this fit next to each other. */
+const SHORT_OPTION = 9;
 
 /** A place in the photo that stays the same while it zooms out. */
 const getFocus = (id: string, number: number) => {
@@ -25,19 +31,19 @@ const getFocus = (id: string, number: number) => {
 interface GameQuestionProps {
     game: Game
     number: number
-    isExtra: boolean
     isPending: boolean
     onGuess: (option: number, stage: number) => void
     onHelp: (help: Help) => void
     onNext: () => void
 }
 
-const GameQuestion: FC<GameQuestionProps> = ({ game, number, isExtra, isPending, onGuess, onHelp, onNext }) => {
+const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess, onHelp, onNext }) => {
     const { Kind, PhotoCount, Subject, Options, Dropped, Help: helps, IsAgain, Answer } = game.Questions[number];
     const { user } = useApi();
     const { mutate: hide, isSuccess: isHidden, isPending: isHiding } = useHideMemory();
     const photoRef = useRef<HTMLDivElement>(null);
     const [ isLoaded, setIsLoaded ] = useState(false);
+    const [ image, setImage ] = useState<{ url: string, isTall: boolean }>();
     const [ stage, setStage ] = useState(0);
 
     const isZooming = Kind === 'Zoomed' && !Answer;
@@ -47,7 +53,10 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isExtra, isPending,
         return () => clearTimeout(timer);
     }, [ isLoaded, isZooming, stage ]);
 
-    const onLoad = useCallback(() => setIsLoaded(true), []);
+    const onLoad = useCallback((photo?: HTMLImageElement) => {
+        setIsLoaded(true);
+        if (photo) setImage({ url: photo.src, isTall: photo.naturalHeight > photo.naturalWidth });
+    }, []);
     const onOption = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
         onGuess(Number(event.currentTarget.value), stage);
     }, [ onGuess, stage ]);
@@ -69,7 +78,9 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isExtra, isPending,
         hide({ hidden: { Type: 'Item', Key: story!.ItemIds[0] }, isHidden: true });
     }, [ hide, story ]);
 
-    const getOption = (option: number, content: React.ReactNode) => {
+    const isDoor = Kind === 'Door';
+    const texts = Options?.map(getOptionText);
+    const getOption = (option: number, content: React.ReactNode, className?: string) => {
         const isRight = Answer?.CorrectOption === option;
         const isWrong = !!Answer && !isRight && Answer.Option === option;
         return (
@@ -78,94 +89,109 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isExtra, isPending,
                 type='button'
                 value={option}
                 disabled={isDisabled || option === Dropped}
-                className={classNames('memoryGameOption', { memoryGamePicture: !Options, right: isRight, wrong: isWrong, dropped: option === Dropped })}
+                aria-label={Options ? undefined : [ globalize.translate('MemoryGameNumber', option + 1, PhotoCount), Answer && getStoryText(Answer.Stories[option]) ].filter(Boolean).join(', ')}
+                className={classNames('memoryGameOption', className, { right: isRight, wrong: isWrong, dropped: option === Dropped })}
                 onClick={onOption}
             >
                 {content}
-                {isRight && <span className={classNames('material-icons check', { memoryGameMark: !Options })} aria-hidden='true' />}
-                {isWrong && <span className={classNames('material-icons close', { memoryGameMark: !Options })} aria-hidden='true' />}
+                {isRight && <span className='memoryGameMark material-icons check' aria-hidden='true' />}
+                {isWrong && <span className='memoryGameMark material-icons close' aria-hidden='true' />}
             </button>
         );
     };
 
     return (
-        <div className='memoryGame'>
-            <p className='memoryGameNumber'>{globalize.translate('MemoryGameNumber', number + 1, game.Questions.length)}</p>
-            {IsAgain && !Answer && <p className='memoryGameAgain'>{globalize.translate('MemoryGameAgain')}</p>}
-
-            {!Options && (
-                <>
-                    {!Answer && <h2>{globalize.translate(`MemoryGame${Kind}`, Subject || '')}</h2>}
-                    <div className='memoryGamePictures' ref={photoRef}>
-                        {Array.from({ length: PhotoCount }, (_, photo) => getOption(photo, (
-                            <>
-                                <GamePhoto gameId={game.Id} number={number} photo={photo} isExtra={isExtra} onDone={onLoad} />
-                                {Answer && <span className='memoryText'>{getStoryText(Answer.Stories[photo])}</span>}
-                            </>
-                        )))}
-                    </div>
-                </>
+        <GameScreen
+            className={classNames({ tall: image?.isTall && PhotoCount === 1, several: PhotoCount > 1, answered: Answer, door: isDoor, waiting: !isLoaded && !isDoor })}
+            number={number}
+            count={game.Questions.length}
+            // The colors of a zoomed photo are part of the answer
+            background={isZooming ? undefined : image?.url}
+            action={!!story?.ItemIds.length && (
+                <button type='button' className='memoryGameLeaveOut' disabled={isHiding || isHidden} onClick={onLeaveOut}>
+                    {globalize.translate('MemoryGameLeaveOut')}
+                </button>
             )}
-
-            {Options && Kind !== 'Door' && (
-                <div className='memoryGamePhotos' ref={photoRef}>
-                    <div className={classNames('memoryGamePhoto', { memoryGamePrint: Answer })}>
-                        <div className='memoryGameFrame'>
+        >
+            {!isDoor && (
+                <div className='memoryGameStage' ref={photoRef}>
+                    {Options ? Array.from({ length: PhotoCount }, (_, photo) => (
+                        <div key={photo} className='memoryGameFrame'>
                             <GamePhoto
                                 gameId={game.Id}
                                 number={number}
-                                isExtra={isExtra}
-                                onDone={onLoad}
-                                style={{ transform: isZooming ? `scale(${ZOOM[stage]})` : undefined, transformOrigin: getFocus(game.Id, number) }}
+                                photo={photo}
+                                onDone={photo ? undefined : onLoad}
+                                style={Kind === 'Zoomed' ? { transform: `scale(${isZooming ? ZOOM[stage] : 1})`, transformOrigin: getFocus(game.Id, number) } : undefined}
                             />
                         </div>
-                        {Answer && story && <div className='memoryGameCaption'>{getStoryText(story)}</div>}
-                    </div>
-                    {!Answer && PhotoCount > 1 && (
-                        <div className='memoryGamePhoto'>
-                            <div className='memoryGameFrame'>
-                                <GamePhoto gameId={game.Id} number={number} photo={1} isExtra={isExtra} />
-                            </div>
+                    )) : (
+                        <div className='memoryGamePictures'>
+                            {Array.from({ length: PhotoCount }, (_, photo) => getOption(photo, (
+                                <>
+                                    <GamePhoto gameId={game.Id} number={number} photo={photo} onDone={onLoad} />
+                                    {Answer && <span className='memoryGameCaption'>{getStoryText(Answer.Stories[photo])}</span>}
+                                </>
+                            ), 'memoryGamePicture'))}
                         </div>
                     )}
                 </div>
             )}
 
-            {Options && (
-                <>
-                    {!Answer && <h2>{globalize.translate(`MemoryGame${Kind}`, Subject || '')}</h2>}
-                    {Answer && <h2 role='status'>{getCheer(game.Questions[number], number)}</h2>}
-                    <div className='memoryGameOptions'>
-                        {Options.map((option, i) => getOption(i, getOptionText(option)))}
-                    </div>
-                </>
-            )}
-
-            {!Answer && !!helps.length && (
-                <div className='memoryGameHelp'>
-                    {helps.includes('Drop') && <Button size='small' disabled={isDisabled} onClick={onDrop}>{globalize.translate('MemoryGameDrop')}</Button>}
-                    {helps.includes('Peek') && <Button size='small' disabled={isDisabled} onClick={onPeek}>{globalize.translate('MemoryGamePeek')}</Button>}
-                    <p>{globalize.translate('MemoryGameHelpCost', HELP_COST)}</p>
-                </div>
-            )}
-
-            {Answer && (
-                <div className='memoryGameAnswer'>
-                    {!Options && <h2 role='status'>{getCheer(game.Questions[number], number)}</h2>}
-                    {!!story?.ItemIds.length && (
+            <div className='memoryGamePanel'>
+                <div className='memoryGameAsk'>
+                    {Answer ? (
+                        <div role='status'>
+                            <p>{getCheer(game.Questions[number], number)}</p>
+                            <h1>{story && getStoryText(story)}</h1>
+                        </div>
+                    ) : (
                         <>
-                            <Button size='small' disabled={isHiding || isHidden} onClick={onLeaveOut}>{globalize.translate('MemoryGameLeaveOut')}</Button>
-                            <Button size='small' onClick={onOpen}>
-                                {globalize.translate(story.ItemIds.length > 1 ? 'MemoryGameOpen' : 'MemoryGameOpenPhoto')}
-                            </Button>
+                            {IsAgain && <p>{globalize.translate('MemoryGameAgain')}</p>}
+                            <h1>{globalize.translate(`MemoryGame${Kind}`, Subject || '')}</h1>
                         </>
                     )}
-                    <Button variant='contained' size='large' onClick={onNext}>
-                        {globalize.translate(number < game.Questions.length - 1 ? 'MemoryGameNext' : 'MemoryGameFinish')}
-                    </Button>
                 </div>
-            )}
-        </div>
+
+                {texts && (
+                    <div className={classNames('memoryGameOptions', { three: texts.length === 3 && texts.every(text => text.length <= SHORT_OPTION) })}>
+                        {texts.map((text, i) => getOption(i, (
+                            <>
+                                {isDoor && <span className={`material-icons ${DOOR_ICONS[Options![i].Door!] ?? 'photo_library'}`} aria-hidden='true' />}
+                                <span className='memoryGameOptionText'>{text}</span>
+                            </>
+                        ), !isDoor && text.length > LONG_OPTION ? 'long' : undefined))}
+                    </div>
+                )}
+
+                {!Answer && !isDoor && (
+                    <div className='memoryGameActions memoryGameHelp'>
+                        {helps.map(help => (
+                            <button key={help} type='button' disabled={isDisabled} onClick={help === 'Drop' ? onDrop : onPeek}>
+                                <span className={`material-icons ${help === 'Drop' ? 'remove_circle_outline' : 'photo_library'}`} aria-hidden='true' />
+                                <span>
+                                    {globalize.translate(`MemoryGame${help}`)}
+                                    <small>{globalize.translate('MemoryGameHelpCost', HELP_COST)}</small>
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                )}
+
+                {Answer && (
+                    <div className='memoryGameActions memoryGameAnswer'>
+                        {!!story?.ItemIds.length && (
+                            <button type='button' className='memoryGameButton' onClick={onOpen}>
+                                {globalize.translate(story.ItemIds.length > 1 ? 'MemoryGameOpen' : 'MemoryGameOpenPhoto')}
+                            </button>
+                        )}
+                        <button type='button' className='memoryGameButton main' onClick={onNext}>
+                            {globalize.translate(number < game.Questions.length - 1 ? 'MemoryGameNext' : 'MemoryGameFinish')}
+                        </button>
+                    </div>
+                )}
+            </div>
+        </GameScreen>
     );
 };
 

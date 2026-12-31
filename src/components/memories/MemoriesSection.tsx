@@ -3,6 +3,7 @@ import React, { type FC } from 'react';
 import globalize from 'lib/globalize';
 
 import { parseDay } from './memoryText';
+import GameBanner from './GameBanner';
 import MemoryCard from './MemoryCard';
 import { useMemories } from './useMemories';
 
@@ -25,6 +26,9 @@ const MemoriesSection: FC = () => {
                 {data.Memories.map(memory => (
                     <MemoryCard key={memory.Id} memory={memory} today={parseDay(data.Date)} />
                 ))}
+            </div>
+            <div className='padded-left padded-right'>
+                <GameBanner memory={data.Memories.at(-1)} />
             </div>
         </div>
     );

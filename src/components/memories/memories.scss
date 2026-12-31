@@ -1,3 +1,5 @@
+/* Parts of the game look alike, but none of these rules compete */
+/* stylelint-disable no-descending-specificity */
 .memoryCard {
     position: relative;
     aspect-ratio: 3 / 4;
@@ -165,305 +167,757 @@
 }
 
 .memoryGameBanner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1em;
     max-width: 45em;
-    margin-top: 2em;
-    padding: 0.9em 1.2em;
-    border-radius: 0.8em;
-    background: rgba(128, 128, 128, 0.2);
-
-    h2,
-    p {
-        margin: 0.2em 0;
-    }
+    margin-top: 0.8em;
 
     a {
-        flex: none;
+        position: relative;
+        display: block;
+        height: 13em;
+        overflow: hidden;
+        border-radius: 0.8em;
+        color: #fff;
+        background: #2a2a2a;
+        text-decoration: none;
+
+        &:focus-visible {
+            outline: 3px solid #00a4dc;
+            outline-offset: -3px;
+        }
+    }
+
+    .memoryText {
+        flex-direction: row;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 1em;
     }
 }
 
+.memoryGamePlay {
+    flex: none;
+    width: 1.75em;
+    height: 1.75em;
+    border-radius: 50%;
+    font-size: 2em;
+    line-height: 1.75;
+    text-align: center;
+    color: #00121a;
+    background: #00a4dc;
+}
+
+/* The game fills the whole screen. The photo gets all the space that the question leaves. */
 .memoryGame {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    max-width: 50em;
-    margin: 0 auto;
-    text-align: center;
-
-    h2 {
-        margin: 0.6em 0;
-        font-size: 1.2em;
-    }
-}
-
-.memoryGameNumber {
-    margin: 0.6em 0;
-    opacity: 0.8;
-}
-
-.memoryGamePhotos {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.6em;
-    width: 100%;
-    height: 42vh;
-}
-
-.memoryGamePhoto {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 0;
-    max-height: 100%;
-}
-
-.memoryGameFrame {
-    display: flex;
-    max-width: 100%;
-    max-height: 100%;
     overflow: hidden;
-    border-radius: 0.6em;
+    font-size: 16px;
+    line-height: 1.5;
+    color: #fff;
+    background: #101010;
+    isolation: isolate;
+
+    h1,
+    p {
+        margin: 0;
+    }
+
+    h1 {
+        font-size: 22px;
+        font-weight: 600;
+        line-height: 28px;
+        text-wrap: balance;
+        overflow-wrap: anywhere;
+    }
+
+    button {
+        margin: 0;
+        padding: 0;
+        border: 0;
+        font: inherit;
+        color: inherit;
+        background: none;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+
+        &:disabled {
+            cursor: default;
+        }
+
+        &:focus-visible {
+            outline: 3px solid #fff;
+            outline-offset: 2px;
+        }
+    }
 
     .memoryImage {
-        width: auto;
-        height: auto;
-        max-width: 100%;
-        max-height: 42vh;
-        transition: transform 1s;
+        animation: memory-show 0.24s;
     }
 }
 
-/* After the guess, the photo becomes a print with a handwritten title */
-.memoryGamePrint {
-    flex-direction: column;
-    max-width: min(100%, 32em);
-    padding: 0.6em 0.6em 0;
-    color: #222;
-    background: #fdfbf5;
-    box-shadow: 0 0.3em 1.2em rgba(0, 0, 0, 0.5);
-    transform: rotate(-1.5deg);
-    animation: memory-print 0.7s ease-out;
-
-    .memoryGameFrame {
-        border-radius: 0;
-
-        .memoryImage {
-            max-height: 31vh;
-            animation: memory-develop 1.6s ease-out;
-        }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        animation: none;
-
-        .memoryGameFrame .memoryImage {
-            animation: none;
-        }
-    }
-}
-
-.memoryGameCaption {
-    padding: 0.35em 0.4em 0.5em;
-    font-family: "Segoe Print", "Bradley Hand", "Dancing Script", cursive;
-    font-size: 1.15em;
-    line-height: 1.3;
-    overflow-wrap: anywhere;
-}
-
-@keyframes memory-print {
+@keyframes memory-show {
     from {
-        transform: rotate(3deg) scale(0.92);
+        opacity: 0;
     }
 }
 
-@keyframes memory-develop {
-    from {
-        filter: sepia(1) brightness(1.7) contrast(0.4);
+/* The photo once more, blurred, so that its colors reach every edge */
+.memoryGameBackground {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+
+    img {
+        position: absolute;
+        inset: -15%;
+        width: 130%;
+        height: 130%;
+        object-fit: cover;
+        filter: blur(40px) saturate(1.15);
+        animation: memory-show 0.24s;
+    }
+
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.58);
     }
 }
 
-.memoryGameAgain {
-    margin: 0.6em 0 0;
-    color: #ffb74d;
-}
+.memoryGameTop {
+    position: absolute;
+    inset: 0 0 auto;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 24px;
+    pointer-events: none;
 
-.memoryGameOptions {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 0.6em;
-    width: 100%;
+    /* A tall photo reaches the upper edge */
+    background: linear-gradient(rgba(0, 0, 0, 0.68), rgba(0, 0, 0, 0.6) 60%, rgba(0, 0, 0, 0.24) 82%, transparent);
 
-    @media (min-width: 40em) {
-        grid-template-columns: 1fr 1fr;
+    button {
+        pointer-events: auto;
     }
 }
 
-.memoryGameOption {
+.memoryGameSteps {
+    display: flex;
+    gap: 4px;
+
+    i {
+        flex: 1;
+        height: 3px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.36);
+    }
+
+    .done {
+        background: #fff;
+    }
+}
+
+.memoryGameBar {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 0.4em;
-    min-height: 3em;
-    padding: 0.4em 1em;
-    border: 2px solid transparent;
-    border-radius: 0.6em;
-    font: inherit;
-    color: inherit;
-    background: rgba(128, 128, 128, 0.25);
-    cursor: pointer;
-    overflow-wrap: anywhere;
+    height: 48px;
+    margin-top: 4px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.memoryGame .memoryGameClose {
+    width: 48px;
+    height: 48px;
+    margin-inline-start: -12px;
+    font-size: 24px;
+
+    .material-icons {
+        font-size: inherit;
+        line-height: 48px;
+    }
+}
+
+.memoryGame .memoryGameLeaveOut {
+    min-height: 48px;
+    margin-inline-start: auto;
 
     &:disabled {
-        cursor: default;
+        opacity: 0.6;
+    }
+}
+
+.memoryGameStage {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.several .memoryGameStage {
+    padding-top: calc(68px + env(safe-area-inset-top));
+}
+
+/* The photo to guess is never cut off */
+.memoryGameFrame {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+
+    .memoryImage {
+        object-fit: contain;
+        transition: transform 1s;
     }
 
-    &:focus-visible,
-    &:not(:disabled):hover {
-        border-color: #00a4dc;
-    }
-
-    &.right {
-        border-color: #4caf50;
-        background: rgba(76, 175, 80, 0.25);
-    }
-
-    &.wrong {
-        border-color: #e57373;
-        background: rgba(229, 115, 115, 0.2);
-    }
-
-    &.dropped {
-        opacity: 0.35;
-        text-decoration: line-through;
+    .tall & .memoryImage {
+        object-position: top;
     }
 }
 
 .memoryGamePictures {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0.6em;
-    width: min(100%, 60vh);
+    gap: 3px;
+    width: min(100%, 100vh - 240px);
+    margin: auto;
+}
 
-    .memoryText {
-        padding: 1.5em 0.6em 0.5em;
-        font-size: 0.85em;
-        color: #fff;
-        text-align: start;
+/* On the corner, so that the text stays where it is */
+.memoryGame .memoryGameMark {
+    position: absolute;
+    top: -8px;
+    right: -4px;
+    z-index: 1;
+    width: 24px;
+    border-radius: 50%;
+    font-size: 16px;
+    line-height: 24px;
+    text-align: center;
+    color: #101010;
+    background: #6fe0a0;
+}
+
+.memoryGame .wrong > .memoryGameMark {
+    background: #ff8a80;
+}
+
+.memoryGame .memoryGamePicture {
+    position: relative;
+    aspect-ratio: 1;
+    overflow: hidden;
+
+    &:focus-visible {
+        outline-offset: -4px;
+    }
+
+    .memoryGameMark {
+        top: 8px;
+        right: 8px;
+        width: 32px;
+        font-size: 20px;
+        line-height: 32px;
+    }
+
+    &.right::after,
+    &.wrong::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 4px solid #6fe0a0;
+    }
+
+    &.wrong::after {
+        border-color: #ff8a80;
+    }
+
+    &.dropped .memoryImage {
+        opacity: 0.2;
     }
 }
 
-.memoryGamePicture {
-    position: relative;
-    aspect-ratio: 1;
-    padding: 0;
-    overflow: hidden;
-    border-width: 4px;
-}
-
-.memoryGameMark {
+.memoryGameCaption {
     position: absolute;
-    top: 0.3em;
-    right: 0.3em;
-    padding: 0.15em;
-    border-radius: 50%;
-    color: #fff;
-    background: rgba(0, 0, 0, 0.6);
+    inset: auto 0 0;
+    padding: 28px 10px 8px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    text-align: start;
+    overflow-wrap: anywhere;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.62) 28px, rgba(0, 0, 0, 0.76));
 }
 
-.memoryGameHelp {
+.memoryGamePanel {
+    position: relative;
+    padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+
+    > * {
+        max-width: 880px;
+        margin-inline: auto;
+    }
+}
+
+.memoryGameAsk {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.6em;
-    margin-top: 1em;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: 56px;
 
     p {
-        width: 100%;
-        margin: 0;
-        font-size: 0.85em;
+        font-size: 15px;
+        font-weight: 500;
+        line-height: 24px;
+        margin-bottom: 4px;
+    }
+
+    .answered & h1 {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+    }
+}
+
+.memoryGameOptions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 20px;
+
+    /* Three options: the last one gets a row, or all fit in one */
+    .memoryGameOption:nth-child(3):last-child {
+        grid-column: 1 / -1;
+    }
+
+    &.three {
+        grid-template-columns: 1fr 1fr 1fr;
+
+        .memoryGameOption:last-child {
+            grid-column: auto;
+        }
+    }
+
+    .memoryGameOption {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 56px;
+        padding: 6px 10px;
+        border-radius: 12px;
+        font-size: 17px;
+        font-weight: 500;
+        line-height: 22px;
+        background: rgba(255, 255, 255, 0.15);
+        transition: background 0.12s;
+
+        &.long {
+            font-size: 15px;
+            line-height: 19px;
+        }
+
+        &:not(:disabled):active {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        @media (hover: hover) {
+            &:not(:disabled):hover {
+                background: rgba(255, 255, 255, 0.24);
+            }
+        }
+
+        .answered & {
+            color: rgba(255, 255, 255, 0.68);
+            background: rgba(255, 255, 255, 0.07);
+        }
+
+        &.right {
+            color: #fff;
+            background: #1b7f45;
+        }
+
+        &.wrong {
+            color: #fff;
+            background: rgba(0, 0, 0, 0.35);
+            box-shadow: inset 0 0 0 2px #ff8a80;
+        }
+
+        &.dropped {
+            color: rgba(255, 255, 255, 0.5);
+            text-decoration: line-through;
+            background: rgba(255, 255, 255, 0.04);
+        }
+    }
+}
+
+.memoryGameOptionText {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+
+.memoryGameActions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    min-height: 56px;
+    margin-top: 16px;
+}
+
+.memoryGameHelp button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding-inline-start: 4px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    text-align: start;
+
+    .material-icons {
+        flex: none;
+        font-size: 24px;
+    }
+
+    small {
+        display: block;
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 18px;
         opacity: 0.8;
     }
 }
 
-.memoryGameAnswer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 0.6em 1em;
-    margin-top: 1em;
+.memoryGame .memoryGameButton {
+    min-height: 56px;
+    padding: 6px 12px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
 
-    h2 {
+    &.main {
+        font-size: 17px;
+        color: #00121a;
+        background: #00a4dc;
+        box-shadow: none;
+    }
+
+    &:only-child {
+        grid-column: 1 / -1;
+    }
+}
+
+/* Choosing the next question: no photo, three large rows */
+.memoryGame.door {
+    justify-content: center;
+
+    .memoryGamePanel {
         width: 100%;
-        margin: 0;
-        font-size: 1.3em;
+        box-sizing: border-box;
+    }
+
+    .memoryGamePanel > * {
+        max-width: 480px;
+    }
+
+    .memoryGameOptions {
+        grid-template-columns: 1fr;
+    }
+
+    .memoryGameOption {
+        justify-content: flex-start;
+        gap: 16px;
+        min-height: 72px;
+        padding-inline: 20px;
+        text-align: start;
+    }
+
+    .memoryGameOption .material-icons {
+        font-size: 24px;
+        color: #4cc3ec;
     }
 }
 
 .memoryGameSmile {
-    display: flex;
-    justify-content: center;
-    gap: 0.5em;
-    width: 100%;
-    margin-bottom: 1em;
+    display: grid;
+    flex: 1;
+    grid-template-rows: 1.7fr 1fr 1fr;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+    min-height: 0;
+
+    > div {
+        position: relative;
+        min-height: 0;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.08);
+
+        &:first-child {
+            grid-column: 1 / -1;
+        }
+    }
+
+    .memoryImage {
+        position: absolute;
+        inset: 0;
+    }
 
     button {
-        position: relative;
-        flex: 1 1 0;
-        max-width: 8em;
-        aspect-ratio: 3 / 4;
-        padding: 0;
-        overflow: hidden;
-        border: 0;
-        border-radius: 0.5em;
-        color: #fff;
-        background: rgba(128, 128, 128, 0.2);
-        cursor: pointer;
+        position: absolute;
+        right: 4px;
+        bottom: 4px;
+        width: 48px;
+        height: 48px;
     }
 
     .material-icons {
-        position: absolute;
-        right: 0;
-        bottom: 0;
-        left: 0;
-        padding: 0.7em 0 0.25em;
-        font-size: 1.6em;
-        background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
+        width: 36px;
+        border-radius: 50%;
+        font-size: 20px;
+        line-height: 36px;
+        text-align: center;
+        background: rgba(0, 0, 0, 0.6);
+        transition: transform 0.12s;
+    }
+
+    button:active .material-icons {
+        transform: scale(0.85);
     }
 
     [aria-pressed="true"] .material-icons {
-        color: #ff5c6c;
+        color: #ff8a9b;
     }
 }
 
-.memoryGameResult {
-    gap: 0.8em;
-    padding-top: 1em;
-
-    h2 {
-        font-size: 1.8em;
-    }
+/* Rank, name and points */
+.memoryGameScores {
+    max-width: 30em;
+    margin-top: 1.5em;
 
     ol {
-        width: min(100%, 30em);
-        margin: 0 0 1em;
+        margin: 0;
         padding: 0;
+        list-style: none;
     }
 
     li {
         display: flex;
-        justify-content: space-between;
-        gap: 1em;
-        padding: 0.6em 0;
-        border-bottom: 1px solid rgba(128, 128, 128, 0.3);
-        text-align: start;
+        gap: 12px;
+        padding: 6px 0;
+        opacity: 0.8;
     }
 
-    li span:last-child {
-        flex: none;
+    .me {
+        font-weight: 600;
+        opacity: 1;
+    }
+
+    li > :first-child {
+        min-width: 1.2em;
+    }
+
+    li > :nth-child(2) {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .memoryGameResult & {
+        margin-block: 0 16px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(255, 255, 255, 0.16);
+
+        h2 {
+            margin: 0 0 4px;
+            font-size: 14px;
+            font-weight: 500;
+            opacity: 0.8;
+        }
+
+        li {
+            padding: 3px 0;
+        }
+    }
+}
+
+.memoryGameResult {
+    .memoryGameClose .material-icons {
+        width: 36px;
+        border-radius: 50%;
+        font-size: 20px;
+        line-height: 36px;
+        background: rgba(0, 0, 0, 0.6);
+    }
+
+    .memoryGameTop {
+        padding-top: env(safe-area-inset-top);
+        background: none;
+    }
+
+    h1 {
+        font-size: 56px;
+        font-weight: 700;
+        line-height: 60px;
+        letter-spacing: -0.03em;
+    }
+
+    p {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        margin-block: 4px 16px;
+        color: rgba(255, 255, 255, 0.8);
+    }
+
+    b {
+        font-weight: 600;
+        color: #fff;
+        text-align: end;
+    }
+
+    .memoryGameButton {
+        display: block;
+        width: 100%;
+    }
+}
+
+@media (max-width: 399px) {
+    .memoryGameOptions .memoryGameOption {
+        padding-inline: 6px;
+        font-size: 16px;
+    }
+
+    .memoryGameHelp button {
+        gap: 8px;
+        font-size: 13px;
+    }
+}
+
+@media (min-width: 800px) and (min-height: 561px) {
+    .memoryGameBar {
+        text-shadow: 0 0 8px rgba(0, 0, 0, 0.6);
+    }
+
+    .memoryGameTop {
+        background: none;
+    }
+
+    .memoryGameStage {
+        flex-direction: row;
+        margin-top: 72px;
+    }
+
+    .memoryGameAsk {
+        min-height: 28px;
+        text-align: center;
+    }
+
+    .several .memoryGameStage {
+        padding-top: 0;
+    }
+
+    .memoryGame:not(.door) .memoryGameOptions {
+        grid-template-columns: repeat(4, 1fr);
+
+        &.three,
+        &:has(.memoryGameOption:nth-child(3):last-child) {
+            grid-template-columns: repeat(3, 1fr);
+
+            .memoryGameOption:last-child {
+                grid-column: auto;
+            }
+        }
+    }
+
+    .memoryGamePictures {
+        width: min(100%, 100vh - 300px);
+    }
+
+    .memoryGamePanel .memoryGameActions {
+        max-width: 436px;
+    }
+
+    .memoryGameHelp button {
+        justify-content: center;
+
+        &:only-child {
+            grid-column: 1 / -1;
+        }
+    }
+}
+
+/* A phone held sideways, or a wide screen for the result: photo and text next to each other */
+@media (orientation: landscape) and (max-height: 560px) {
+    .memoryGame:not(.door) {
+        flex-direction: row;
+        align-items: stretch;
+    }
+
+    .several .memoryGameStage {
+        flex-direction: row;
+        padding-top: 0;
+    }
+
+    .memoryGamePictures {
+        width: min(100%, 100vh - 76px);
+        margin-bottom: 0;
+    }
+
+    .memoryGame:not(.door) .memoryGamePanel {
+        overflow-y: auto;
+        display: flex;
+        flex: 0 0 46%;
+        flex-direction: column;
+        justify-content: flex-end;
+        box-sizing: border-box;
+        padding-top: 64px;
+
+        > * {
+            width: 100%;
+            margin-inline: 0;
+        }
+    }
+
+    .memoryGameOptions,
+    .memoryGame .memoryGameActions {
+        margin-top: 8px;
+    }
+
+    .memoryGameOptions .memoryGameOption {
+        min-height: 48px;
+    }
+}
+
+@media (min-width: 800px) and (min-height: 561px) {
+    .memoryGameResult {
+        flex-direction: row;
+
+        .memoryGameSmile {
+            flex: 2;
+        }
+
+        .memoryGamePanel {
+            flex: 1;
+            align-self: center;
+            padding: 40px;
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .memoryGame .memoryImage,
+    .memoryGameBackground img {
+        animation: none;
+        transition: none;
     }
 }

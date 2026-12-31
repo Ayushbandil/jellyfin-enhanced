@@ -9,16 +9,16 @@ interface GamePhotoProps {
     gameId: string
     number: number
     photo?: number
-    isExtra: boolean
     style?: React.CSSProperties
-    onDone?: () => void
+    /** Called with the picture, or without one if it can't be shown. */
+    onDone?: (image?: HTMLImageElement) => void
 }
 
 /** A photo of a question. */
-const GamePhoto: FC<GamePhotoProps> = ({ gameId, number, photo = 0, isExtra, style, onDone }) => {
-    const { url, isError } = usePicture(`/Memories/Game/${number}/Photo?photo=${photo}&extra=${isExtra}&round=${gameId}`);
+const GamePhoto: FC<GamePhotoProps> = ({ gameId, number, photo = 0, style, onDone }) => {
+    const { url, isError } = usePicture(`/Memories/Game/${number}/Photo?photo=${photo}&round=${gameId}`);
     // A photo that can't be shown should not end the game
-    const onLoad = useCallback(() => onDone?.(), [ onDone ]);
+    const onLoad = useCallback((event: React.SyntheticEvent<HTMLImageElement>) => onDone?.(event.currentTarget), [ onDone ]);
     React.useEffect(() => {
         if (isError) onDone?.();
     }, [ isError, onDone ]);

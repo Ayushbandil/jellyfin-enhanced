@@ -1,47 +1,38 @@
-import Button from '@mui/material/Button';
 import React, { type FC } from 'react';
 
 import globalize from 'lib/globalize';
 
+import GameScores from './GameScores';
+import GameScreen from './GameScreen';
 import GameSmile from './GameSmile';
-import { getStoryText } from './gameText';
 import type { Game } from './useMemoryGame';
 
-const MAX_POINTS = 1000;
+const MAX_POINTS = 10;
 
 interface GameResultProps {
     game: Game
-    isExtra: boolean
     isPending: boolean
-    onExtra: () => void
+    onNext: () => void
 }
 
-const GameResult: FC<GameResultProps> = ({ game, isExtra, isPending, onExtra }) => {
+const GameResult: FC<GameResultProps> = ({ game, isPending, onNext }) => {
     const total = game.Questions.reduce((sum, { Answer }) => sum + (Answer?.Points || 0), 0);
 
     return (
-        <div className='memoryGame memoryGameResult'>
-            <h2>{globalize.translate('MemoryGameTotal', total.toLocaleString(), (game.Questions.length * MAX_POINTS).toLocaleString())}</h2>
-            {!isExtra && (
-                <p>
-                    {game.Streak > 1 && <>{globalize.translate('MemoryGameStreak', game.Streak)}. </>}
-                    {globalize.translate('MemoryGameTomorrow')}
-                </p>
-            )}
+        <GameScreen className='memoryGameResult'>
             <GameSmile game={game} />
-            <ol>
-                {game.Questions.map(({ Options, Answer }, i) => (
-                    // A round never changes its order
-                    // eslint-disable-next-line react/no-array-index-key
-                    <li key={i}>
-                        <span>{Answer && getStoryText(Answer.Stories[Options ? 0 : Answer.CorrectOption])}</span>
-                        <span>{globalize.translate('MemoryGamePoints', (Answer?.Points ?? 0).toLocaleString())}</span>
-                    </li>
-                ))}
-            </ol>
-            <Button variant='contained' size='large' disabled={isPending} onClick={onExtra}>{globalize.translate('MemoryGameExtra')}</Button>
-            <Button href='#/memories'>{globalize.translate('Memories')}</Button>
-        </div>
+            <div className='memoryGamePanel'>
+                <h1>{total.toLocaleString()}</h1>
+                <p>
+                    <span>{globalize.translate('MemoryGameTotal', (game.Questions.length * MAX_POINTS).toLocaleString())}</span>
+                    {game.Streak > 1 && <b>{globalize.translate('MemoryGameStreak', game.Streak)}</b>}
+                </p>
+                <GameScores />
+                <button type='button' className='memoryGameButton main' disabled={isPending} onClick={onNext}>
+                    {globalize.translate('MemoryGameMore')}
+                </button>
+            </div>
+        </GameScreen>
     );
 };
 
