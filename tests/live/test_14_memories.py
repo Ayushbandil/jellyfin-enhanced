@@ -134,9 +134,10 @@ class Memories(BrowserTest):
         """The guessing game always has 3 or 4 options, says nothing before the guess, only uses the user's own titles, and counts the first guess"""
         game = self.game().json
         questions = game['Questions']
-        # The fifth question only comes after the others, because it is about their photos
-        self.assertEqual((len(questions), game['Count']), (4, 5))
-        self.assertEqual(len({question['Kind'] for question in questions}), 4)
+        # A question or one like it doesn't come twice in a round, and none is about the photos of the others
+        self.assertEqual((len(questions), game['Count']), (5, 5))
+        self.assertEqual(len({question['Kind'] for question in questions}), 5)
+        self.assertFalse([question for question in questions if question['IsFinale']])
         titles = {'Zz Remembered', 'Zz Second Time', 'Zz Third', 'Zz Fourth', 'Zz Fifth'}
         for question in questions:
             options = question.get('Options')
@@ -254,6 +255,30 @@ class Memories(BrowserTest):
         self.assertNotIn('TypeError', p.page.locator('body').inner_text())
         p.press('.memoryGameBanner a')
         p.page.wait_for_selector('.memoryGameOption')
+
+    def test_9_late_reply(self):
+        """Phone: a reply of the server that comes after an answer doesn't bring the same question back"""
+        p, late = self.phone(), []
+        p.page.goto(self.w.url + '/web/#/memories/game')
+        p.page.wait_for_selector('.memoryGameResult, .memoryGameOption:not(:disabled), .memoryGameSort')
+        if p.page.locator('.memoryGameResult').count():
+            p.press('.memoryGameResult .main')
+        p.page.wait_for_selector('.memoryGame:not(.waiting):not(.memoryGameResult)')
+        p.page.route(re.compile(r'/Memories/Game(\?|$)'), lambda route: late.append((route, route.fetch())))
+        # The phone was away for more than a minute, so the page asks for the round again
+        p.page.evaluate("""() => { const now = Date.now.bind(Date); Date.now = () => now() + 61000;
+            window.dispatchEvent(new Event('visibilitychange')); document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); }""")
+        p.page.wait_for_timeout(700)
+        self.assertTrue(late, 'The page did not ask again')
+        p.press(p.page.locator('.memoryGamePanel .main' if p.page.locator('.memoryGameSort').count() else '.memoryGameOption:not(:disabled)'))
+        p.page.wait_for_selector('.memoryGame.answered')
+        for route, response in late:
+            try:
+                route.fulfill(response=response)
+            except Exception:  # The page does not wait for it any more
+                pass
+        p.page.wait_for_timeout(1000)
+        self.assertTrue(p.page.locator('.memoryGame.answered').count(), 'The same question is back')
 
     def test_10_visits(self):
         """Desktop: photos of three visits to a place change places by dragging and by clicking, and every right one gives points"""
