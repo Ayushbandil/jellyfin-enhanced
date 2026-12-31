@@ -66,10 +66,10 @@ public sealed partial class MemoryService
     }
 
     /// <inheritdoc />
-    public MemoryGameDto? Guess(User user, int number, MemoryGuessDto guess)
+    public MemoryGameDto? Guess(User user, int number, MemoryGuessDto guess, string? key)
     {
         ArgumentNullException.ThrowIfNull(guess);
-        return Change(user, number, (_, _, question) =>
+        return Change(user, number, key, (_, _, question) =>
         {
             if (guess.Option < 0 || guess.Option >= question.GetOptionCount() || guess.Option == question.Dropped)
             {
@@ -81,11 +81,12 @@ public sealed partial class MemoryService
     }
 
     /// <inheritdoc />
-    public MemoryGameDto? HelpGuess(User user, int number, MemoryHelpKind help)
-        => Change(user, number, (game, round, question) => game.Help(round, question, help));
+    public MemoryGameDto? HelpGuess(User user, int number, MemoryHelpKind help, string? key)
+        => Change(user, number, key, (game, round, question)
+            => (help == MemoryHelpKind.Drop ? question.Dropped is not null : question.Peek is not null) ? question : game.Help(round, question, help));
 
     /// <inheritdoc />
-    public ImageProcessingOptions? GetGamePhotoOptions(User user, int number, int photo)
+    public ImageProcessingOptions? GetGamePhotoOptions(User user, int number, int photo, string? key)
     {
         ArgumentNullException.ThrowIfNull(user);
         if (_index is not { } index)
@@ -98,7 +99,7 @@ public sealed partial class MemoryService
         {
             var viewer = new Viewer(this, index, user);
             var questions = new Game(this, viewer, Load(user.Id)).Open(false).Questions;
-            if (number < 0 || number >= questions.Count)
+            if (number < 0 || number >= questions.Count || !IsSame(questions[number], key))
             {
                 return null;
             }
@@ -123,7 +124,7 @@ public sealed partial class MemoryService
     }
 
     /// <summary>Changes a question that has no answer yet. Others stay as they are.</summary>
-    private MemoryGameDto? Change(User user, int number, Func<Game, Round, Question, Question?> change)
+    private MemoryGameDto? Change(User user, int number, string? key, Func<Game, Round, Question, Question?> change)
     {
         ArgumentNullException.ThrowIfNull(user);
         if (_index is not { } index)
@@ -141,7 +142,8 @@ public sealed partial class MemoryService
                 return null;
             }
 
-            if (round.Questions[number].Result is null)
+            // A guess for a question that is gone, for example from another device, changes nothing
+            if (round.Questions[number].Result is null && IsSame(round.Questions[number], key))
             {
                 if (change(game, round, round.Questions[number]) is not { } question)
                 {
@@ -178,6 +180,12 @@ public sealed partial class MemoryService
             return game.Describe(round);
         }
     }
+
+    /// <summary>Gets a text that is different for each question, but says nothing about it.</summary>
+    private static string GetQuestionKey(Question question)
+        => GetGameNumber(question.Kind + string.Concat(question.ItemIds) + question.EventKey + question.IsFinale).ToString("x16", CultureInfo.InvariantCulture);
+
+    private static bool IsSame(Question question, string? key) => string.IsNullOrEmpty(key) || key == GetQuestionKey(question);
 
     private static int GetPoints(Question question, MemoryGuessDto guess)
     {
@@ -325,6 +333,7 @@ public sealed partial class MemoryService
                 _data.Points,
                 Math.Max(round.Count, round.Questions.Count),
                 round.Questions.Select((q, i) => new MemoryQuestionDto(
+                    GetQuestionKey(q),
                     q.Kind,
                     GetPhotos(q).Count,
                     q.Lead,
@@ -384,8 +393,8 @@ public sealed partial class MemoryService
                 ? GetMonthKey(other[0].Folder.Event!.MonthIndex)
                 : null;
             var photo = _viewer.Index.ById.GetValueOrDefault(question.GetAnswerPhoto());
-            var item = question.Kind is MemoryQuestionKind.Visit or MemoryQuestionKind.FirstVisit ? null : photo?.Folder.Event;
-            var visits = item is null ? [] : GetVisits(item);
+            var item = question.Kind is MemoryQuestionKind.Visit or MemoryQuestionKind.FirstVisit or MemoryQuestionKind.Odd or MemoryQuestionKind.OddYear ? null : photo?.Folder.Event;
+            var visits = item is null || item.Visit is not null ? [] : GetVisits(item);
             var number = item is null ? 0 : visits.IndexOf(item) + 1;
             return new(
                 result.Points,
@@ -415,7 +424,7 @@ public sealed partial class MemoryService
             var others = item is null
                 ? []
                 : Pick(_viewer.Filter(_viewer.Index.ByEvent[item.Key], _hidden), MaxItems, _viewer).Where(e => e != entry).Select(e => e.Id);
-            return new(item?.Title, GetKey(entry.When), entry.IsExact || entry.Folder.Event?.Day is not null, [id, .. others.Take(MaxItems - 1)]);
+            return new(item?.Title, GetKey(entry.When), (entry.IsExact && !IsOtherZone(entry)) || entry.Folder.Event?.Day is not null, [id, .. others.Take(MaxItems - 1)]);
         }
 
         // Titles of folders the user can't open any more stay private, also in an answered question
@@ -459,10 +468,14 @@ public sealed partial class MemoryService
             var photo = _viewer.Index.ById[question.ItemIds[0]];
             return question.Kind switch
             {
+                // Questions from an earlier version were not as careful
+                MemoryQuestionKind.Time => IsTimeSafe(photo),
+                MemoryQuestionKind.Visit => IsSafe(photo),
+                MemoryQuestionKind.First or MemoryQuestionKind.Latest or MemoryQuestionKind.FirstVisit or MemoryQuestionKind.OddYear => question.ItemIds.TrueForAll(id => IsSafe(_viewer.Index.ById[id])),
                 MemoryQuestionKind.When => question.Options![question.CorrectOption] == GetMonthKey(GetMonthIndex(photo.When)),
                 MemoryQuestionKind.Once => question.Options![question.CorrectOption] == GetMonthKey(photo.Folder.Event!.MonthIndex),
                 MemoryQuestionKind.Year => question.Options![question.CorrectOption] == photo.Folder.Event!.Year.ToString(CultureInfo.InvariantCulture),
-                MemoryQuestionKind.Day => question.Options![question.CorrectOption] == GetKey(photo.When),
+                MemoryQuestionKind.Day => IsTimeSafe(photo) && question.Options![question.CorrectOption] == GetKey(photo.When),
                 _ => true
             };
         }

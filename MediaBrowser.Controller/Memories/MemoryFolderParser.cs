@@ -293,6 +293,7 @@ public static partial class MemoryFolderParser
             if (words.Count == 0
                 || (words.Count == 1 && (words[0].Length < 2 || _notPlaces.Contains(words[0]) || words[0].All(char.IsDigit)))
                 || BirthdayRegex().IsMatch(segment)
+                || GatheringRegex().IsMatch(segment)
                 || _traditions.Any(t => t.Pattern.IsMatch(string.Join(' ', words))))
             {
                 continue;
@@ -338,6 +339,10 @@ public static partial class MemoryFolderParser
 
     [GeneratedRegex(@"(?<!\d)(19|20)\d\d(?!\d)|\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TitleDateRegex();
+
+    /// <summary>These are about people, so nobody visits them again.</summary>
+    [GeneratedRegex(@"\b(farewell|dinner|lunch|brunch|breakfast|potluck|wedding|engagement|reception|sangeet|mehndi|haldi|graduation|commencement|housewarming|anniversary|funeral|reunion|party|baby\s?shower)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex GatheringRegex();
 
     [GeneratedRegex(@"sun\s?(rise|set)|\b(morning|midnight|night|evening|breakfast|brunch|lunch|dinner)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TitleTimeRegex();

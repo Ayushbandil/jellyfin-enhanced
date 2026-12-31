@@ -137,4 +137,26 @@ public class MemoryFolderParserTests
     [InlineData("/photos/2024-07 Stonefield", "IMG_1.jpg", false)]
     public void IsClutter_FindsScreenshotsAndMemes(string folder, string name, bool expected)
         => Assert.Equal(expected, MemoryFolderParser.IsClutter(folder, name));
+
+    [Theory]
+    [InlineData("2024-03 Smith farewell")]
+    [InlineData("2024-03 Dinner with Sam")]
+    [InlineData("2024-03 Sam Wedding")]
+    public void Parse_Gathering_IsNoPlaceToVisit(string folder)
+        => Assert.Empty(MemoryFolderParser.Parse("/photos/" + folder)!.Places);
+
+    [Theory]
+    [InlineData("Sunrise at the lake", true)]
+    [InlineData("Night Market", true)]
+    [InlineData("Stonefield", false)]
+    public void HasTime_FindsTimesOfTheDay(string title, bool expected)
+        => Assert.Equal(expected, MemoryFolderParser.HasTime(title));
+
+    [Theory]
+    [InlineData("IMG-20190504-WA0001.jpg", true)]
+    [InlineData("FB_IMG_1556.jpg", true)]
+    [InlineData("scan.png", true)]
+    [InlineData("IMG_20190504_120102.jpg", false)]
+    public void IsForwarded_FindsPicturesFromOthers(string name, bool expected)
+        => Assert.Equal(expected, MemoryFolderParser.IsForwarded(name));
 }

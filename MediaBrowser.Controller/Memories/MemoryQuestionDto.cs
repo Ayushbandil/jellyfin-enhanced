@@ -3,6 +3,7 @@ using System.Collections.Generic;
 namespace MediaBrowser.Controller.Memories;
 
 /// <summary>A question about photos. It says nothing else about them before there is an answer.</summary>
+/// <param name="Key">Goes with every answer, so that it is never for another question.</param>
 /// <param name="Kind">What to guess.</param>
 /// <param name="PhotoCount">The number of photos to show.</param>
 /// <param name="Lead">The number of photos at the start that are no option.</param>
@@ -15,6 +16,7 @@ namespace MediaBrowser.Controller.Memories;
 /// <param name="IsAgain">Whether the user missed this question some days ago.</param>
 /// <param name="Answer">The answer, or null if there is none yet.</param>
 public sealed record MemoryQuestionDto(
+    string Key,
     MemoryQuestionKind Kind,
     int PhotoCount,
     int Lead,

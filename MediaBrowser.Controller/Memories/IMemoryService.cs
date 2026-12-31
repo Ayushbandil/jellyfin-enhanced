@@ -69,20 +69,23 @@ public interface IMemoryService
     /// <param name="user">The user.</param>
     /// <param name="number">The number of the question, from 0.</param>
     /// <param name="guess">The guess.</param>
+    /// <param name="key">The key of the question, or null if the page did not send it.</param>
     /// <returns>The round, or null if there is no such question or the guess makes no sense.</returns>
-    MemoryGameDto? Guess(User user, int number, MemoryGuessDto guess);
+    MemoryGameDto? Guess(User user, int number, MemoryGuessDto guess, string? key);
 
     /// <summary>Helps with a question, for fewer points.</summary>
     /// <param name="user">The user.</param>
     /// <param name="number">The number of the question, from 0.</param>
     /// <param name="help">The help.</param>
+    /// <param name="key">The key of the question, or null if the page did not send it.</param>
     /// <returns>The round, or null if there is no such help.</returns>
-    MemoryGameDto? HelpGuess(User user, int number, MemoryHelpKind help);
+    MemoryGameDto? HelpGuess(User user, int number, MemoryHelpKind help, string? key);
 
     /// <summary>Gets how the photo of a question is made.</summary>
     /// <param name="user">The user.</param>
     /// <param name="number">The number of the question, from 0.</param>
     /// <param name="photo">The number of the photo in the question, from 0.</param>
+    /// <param name="key">The key of the question, or null if the page did not send it.</param>
     /// <returns>The options, or null if there is no such photo for this user.</returns>
-    ImageProcessingOptions? GetGamePhotoOptions(User user, int number, int photo);
+    ImageProcessingOptions? GetGamePhotoOptions(User user, int number, int photo, string? key);
 }
