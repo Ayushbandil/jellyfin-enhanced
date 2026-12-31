@@ -1,0 +1,196 @@
+"""Memories: photos and videos of earlier years, by the dates and titles in folder and file names."""
+import datetime
+import os
+import re
+import unittest
+
+from browser import BrowserTest
+from jellyfin import wait_for
+
+COUNTER = '.slideshowCounter'
+
+
+def years_before(day, years):
+    return day.replace(year=day.year - years)
+
+
+class Memories(BrowserTest):
+    user = 'memories'
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        w = cls.w
+        if w.admin.get('/Memories').status == 404 and not cls.jobs():
+            raise unittest.SkipTest('This version has no memories')
+        cls.today = datetime.date.today()
+        if (cls.today.month, cls.today.day) == (2, 29):
+            cls.today -= datetime.timedelta(1)
+        cls.last, cls.before = years_before(cls.today, 1), years_before(cls.today, 2)
+        cls.photo = w.ffmpeg.photo(os.path.join(w.source, 'remembered.jpg'), 'teal', '1600x1200')
+        cls.root = os.path.join(w.media, w.name('memories'))
+        cls.add('memories', f'{cls.last:%Y-%m} Zz Remembered', [f'IMG_{cls.last:%Y%m%d}_1{n}0000.jpg' for n in range(5)] + [f'Screenshot_{cls.last:%Y%m%d}-150000.jpg'])
+        cls.add('memories', f'{cls.before:%Y-%m} Zz Second Time', [f'IMG_{cls.before:%Y%m%d}_1{n}0000.jpg' for n in range(4)])
+        # The game needs a few events and months to choose from
+        for n, name in enumerate(('Third', 'Fourth', 'Fifth')):
+            month = cls.before.replace(day=1) - datetime.timedelta(70 * (n + 1))
+            cls.add('memories', f'{month:%Y-%m} Zz {name}', [f'IMG_{month:%Y%m}05_1{i}0000.jpg' for i in range(4)])
+        cls.add('secrets', f'{cls.last:%Y-%m} Zz Secret', [f'IMG_{cls.last:%Y%m%d}_1{n}3000.jpg' for n in range(4)])
+        for label, files in (('memories', 22), ('secrets', 4)):
+            w.add_library(label, os.path.join(cls.root, label), 'homevideos')
+            w.refresh(label)
+            user = w.user(label, [label])
+            if not wait_for(lambda: len(user.items(recursive='true', includeItemTypes='Photo', parentId=w.libraries[label])) == files, 60):
+                raise AssertionError('Jellyfin did not list the photos within a minute')
+        cls.gather()
+
+    @classmethod
+    def add(cls, library, folder, names):
+        for name in names:
+            cls.w.put(cls.photo, os.path.join(cls.root, library, folder, name))
+
+    @classmethod
+    def jobs(cls):
+        return {t['Key']: t for t in cls.w.admin.ask('GET', '/ScheduledTasks') if t['Key'].endswith('Memories')}
+
+    @classmethod
+    def gather(cls):
+        """Runs the nightly job now. It only reads the list of files."""
+        ended = lambda: (cls.jobs()['GatherMemories'].get('LastExecutionResult') or {}).get('EndTimeUtc')
+        old, job = ended(), cls.jobs()['GatherMemories']
+        cls.w.admin.ask('POST', '/ScheduledTasks/Running/' + job['Id'])
+        if not wait_for(lambda: ended() != old, 120):
+            raise AssertionError('Gathering dates did not end within two minutes')
+        assert cls.jobs()['GatherMemories']['LastExecutionResult']['Status'] == 'Completed'
+
+    def memories(self, label='memories'):
+        return self.w.users[label].ask('GET', '/Memories', query={'date': self.today.isoformat()})['Memories']
+
+    def titles(self, label='memories'):
+        return [m.get('Title') for m in self.memories(label)]
+
+    def hidden(self, method, kind, key, label='memories'):
+        options = {'json_body': {'Type': kind, 'Key': key}} if method == 'POST' else {'query': {'type': kind, 'key': key}}
+        return self.w.users[label].request(method, '/Memories/Hidden', **options).status
+
+    def test_1_dates(self):
+        """This day in the last two years shows up with the titles of the folders, without screenshots"""
+        found = [(m['Kind'], m.get('Title'), m['Start'], len(m['ItemIds'])) for m in self.memories()]
+        self.assertEqual(found[:2], [('OnThisDay', 'Zz Remembered', self.last.isoformat(), 5), ('OnThisDay', 'Zz Second Time', self.before.isoformat(), 4)])
+
+    def test_2_access(self):
+        """Memories, titles and pictures only go to people who can open the library"""
+        self.assertEqual(set(self.titles('secrets')), {'Zz Secret'})
+        self.assertNotIn('Zz Secret', self.titles())
+        cover = self.memories('secrets')[0]['CoverId']
+        self.assertEqual([self.w.users[u].get(f'/Memories/Cover/{cover}').status for u in ('secrets', 'memories')], [200, 404])
+        self.assertEqual(self.hidden('POST', 'Item', cover), 404)
+        nobody = type(self.w.admin)(self.w.url)
+        self.assertEqual([nobody.get(p).status for p in ('/Memories', '/Memories/Hidden', f'/Memories/Cover/{cover}')], [401] * 3)
+
+    def test_3_hide(self):
+        """Hiding a date or a photo works at once, and can be undone"""
+        day, photo = self.last.isoformat(), self.memories()[1]['ItemIds'][0]
+        for kind, key in (('Date', day), ('Item', photo)):
+            self.addCleanup(self.hidden, 'DELETE', kind, key)
+        self.assertEqual((self.hidden('POST', 'Date', day), self.hidden('POST', 'Item', photo)), (204, 204))
+        after = self.memories()
+        self.assertEqual((after[0]['Title'], len(after[0]['ItemIds'])), ('Zz Second Time', 3))
+        self.assertFalse([m for m in after if m['Kind'] == 'OnThisDay' and m['Start'] == day])
+        self.hidden('DELETE', 'Date', day)
+        self.hidden('DELETE', 'Item', photo)
+        self.assertEqual([len(m['ItemIds']) for m in self.memories()[:2]], [5, 4])
+
+    def test_4_unplugged(self):
+        """Without the drive its memories are left out without an error, and come back with it"""
+        folder = os.path.join(self.root, 'memories')
+        os.rename(folder, folder + ' unplugged')
+        try:
+            self.assertEqual(self.memories(), [])
+        finally:
+            os.rename(folder + ' unplugged', folder)
+        self.assertEqual(self.titles()[:2], ['Zz Remembered', 'Zz Second Time'])
+
+    def game(self, method='GET', number='', label='memories', **options):
+        return self.w.users[label].request(method, f'/Memories/Game{number}', **options)
+
+    def test_5_game(self):
+        """The guessing game always has 3 or 4 options, says nothing before the guess, only uses the user's own titles, and counts the first guess"""
+        questions = self.game().json['Questions']
+        self.assertEqual(len(questions), 5)
+        self.assertEqual(len({question['Kind'] for question in questions}), 5)
+        titles = {'Zz Remembered', 'Zz Second Time', 'Zz Third', 'Zz Fourth', 'Zz Fifth'}
+        for question in questions:
+            options = question.get('Options')
+            self.assertIn(len(options) if options else question['PhotoCount'], (3, 4))
+            self.assertIsNone(question.get('Answer'))
+            self.assertLessEqual({o['Title'] for o in options or [] if o.get('Title')} | {question.get('Subject')}, titles | {None})
+        self.assertEqual(self.game(label='secrets').json['Questions'], [])
+        self.assertEqual((self.game(number='/0/Photo').status, self.game(number='/0/Photo', label='secrets').status), (200, 404))
+        self.assertEqual(self.game('POST', '/0', json_body={'Option': 9, 'Stage': 0}).status, 400)
+        # The kinds of questions are random, so take the first one with this help
+        n = next(i for i, question in enumerate(questions) if 'Drop' in question['Help'])
+        dropped = self.game('POST', f'/{n}/Help/Drop').json['Questions'][n]['Dropped']
+        choice = next(i for i in range(4) if i != dropped)
+        first = self.game('POST', f'/{n}', json_body={'Option': choice, 'Stage': 0}).json['Questions'][n]
+        answer = first['Answer']
+        self.assertNotEqual(answer['CorrectOption'], dropped)
+        # A near miss on a date still gives 3 points
+        self.assertIn(answer['Points'], (8,) if answer['CorrectOption'] == choice else (0, 3))
+        if first['Kind'] in ('Trip', 'Zoomed'):
+            self.assertEqual(answer['Stories'][0]['Title'], first['Options'][answer['CorrectOption']]['Title'])
+        self.assertEqual(self.game('POST', f'/{n}', json_body={'Option': (choice + 1) % 4, 'Stage': 0}).json['Questions'][n]['Answer'], answer)
+        # Everyone who played is on the leaderboard, with nothing but a name and points
+        scores = self.w.users['memories'].request('GET', '/Memories/Scores').json
+        self.assertEqual({frozenset(score) for score in scores}, {frozenset({'Name', 'Points', 'IsMe'})})
+        self.assertEqual([score['Points'] for score in scores if score['IsMe']], [answer['Points']])
+
+    def check_pages(self, p):
+        card = lambda title: p.page.locator('.page:not(.hide) .memoryCard', has_text=title)
+        p.page.wait_for_selector('.memoriesRow .memoryImage')
+        p.press(card('Zz Remembered').locator('.memoryButton'))
+        p.page.wait_for_function(f"() => /^1 . 5$/.test(document.querySelector('{COUNTER}')?.textContent.trim())")
+        p.page.go_back()
+        p.page.wait_for_selector('.slideshowDialog', state='detached')
+        p.page.wait_for_timeout(700)
+        p.press(p.page.locator('.memoriesRow .sectionTitleContainer a'))
+        p.page.wait_for_selector('.memoriesGrid .memoryCard')
+        p.page.wait_for_timeout(700)
+        p.press(card('Zz Remembered').locator('.memoryMenu'))
+        p.choose('Hide "Zz Remembered"')
+        again = p.page.locator('.memoriesHiddenItem', has_text=re.compile('^Zz Remembered')).locator('button')
+        again.wait_for()
+        card('Zz Remembered').first.wait_for(state='detached')
+        p.press(again)
+        card('Zz Remembered').first.wait_for()
+
+    def test_6_desktop(self):
+        """Desktop: a memory on the home page opens its photos, and hiding and undoing work on the Memories page"""
+        self.check_pages(self.desktop())
+
+    def test_7_phone(self):
+        """Phone: a memory on the home page opens its photos, and hiding and undoing work on the Memories page"""
+        self.check_pages(self.phone())
+
+    def test_8_play(self):
+        """Phone: a round of the game goes from the first photo to the points"""
+        p = self.phone()
+        p.page.goto(self.w.url + '/web/#/memories')
+        p.press('.memoryGameBanner a')
+        while True:
+            p.page.wait_for_selector('.memoryGameResult, .memoryGameAnswer, .memoryGameOption:not(:disabled)')
+            p.page.wait_for_timeout(300)
+            if p.page.locator('.memoryGameResult').count():
+                break
+            answered = p.page.locator('.memoryGameAnswer').count()
+            p.press(p.page.locator('.memoryGameAnswer button:last-child' if answered else '.memoryGameOption:not(:disabled)'))
+            p.page.wait_for_timeout(300)
+        questions = self.game().json
+        points = sum(q['Answer']['Points'] for q in questions['Questions'])
+        self.assertRegex(p.page.locator('.memoryGameResult').inner_text(), rf'^{points}\s+of 50 points')
+        if points:  # Nobody is on the leaderboard before the first point
+            p.page.locator('.memoryGameResult .memoryGameScores').wait_for()
+        self.assertEqual((questions['Streak'], questions['Points']), (1, points))
+        p.press('.memoryGameResult .main')  # Keep playing
+        p.page.wait_for_selector('.memoryGame:not(.memoryGameResult) .memoryGameNumber')
+        self.assertNotEqual(self.game().json['Id'], questions['Id'])
