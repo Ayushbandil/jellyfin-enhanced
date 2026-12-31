@@ -18,6 +18,7 @@ public sealed partial class MemoryService
 {
     private const int MinOptions = 3;
     private const int OptionCount = 4;
+    private const int QuestionsPerRound = 5;
     private const int MaxPoints = 10;
     private const int MinPoints = 1;
     private const int PointsPerStage = 1;
@@ -70,17 +71,12 @@ public sealed partial class MemoryService
     public MemoryGameDto? Guess(User user, int number, MemoryGuessDto guess)
     {
         ArgumentNullException.ThrowIfNull(guess);
-        return Change(user, number, (game, round, question) =>
+        return Change(user, number, (_, _, question) =>
         {
             var count = question.Options?.Count ?? question.ItemIds.Count;
             if (guess.Option < 0 || guess.Option >= count || guess.Option == question.Dropped)
             {
                 return null;
-            }
-
-            if (question.Kind == MemoryQuestionKind.Door)
-            {
-                return game.Ask(Enum.Parse<MemoryQuestionKind>(question.Options![guess.Option]), round, number);
             }
 
             return question with { Result = new(GetPoints(question, guess), guess.Option) };
@@ -243,10 +239,18 @@ public sealed partial class MemoryService
             {
                 round = new(Guid.NewGuid().ToString("N"), today, []);
                 isChanged = true;
-                foreach (var kind in GetKinds(round.Id))
+                if (AskAgain() is { } missed)
                 {
-                    var isFirst = round.Questions.Count == 0;
-                    if (((isFirst ? AskAgain() : null) ?? Ask(kind, round, round.Questions.Count)) is { } question)
+                    round.Questions.Add(missed);
+                }
+
+                // Five different kinds if the photos allow it. With one or two months there is too little to guess.
+                var kinds = _months.Count < MinOptions ? [] : GetKinds(round.Id);
+                foreach (var (kind, isRepeat) in kinds.Select(k => (k, false)).Concat(kinds.Select(k => (k, true))))
+                {
+                    if (round.Questions.Count < QuestionsPerRound
+                        && Ask(kind, round, round.Questions.Count) is { } question
+                        && (isRepeat || round.Questions.TrueForAll(q => q.Kind != question.Kind)))
                     {
                         round.Questions.Add(question);
                     }
@@ -301,11 +305,6 @@ public sealed partial class MemoryService
         /// <summary>Gets the question with this help, or null if there is none.</summary>
         public Question? Help(Round round, Question question, MemoryHelpKind help)
         {
-            if (question.Kind == MemoryQuestionKind.Door)
-            {
-                return null;
-            }
-
             if (help == MemoryHelpKind.Drop)
             {
                 var count = question.Options?.Count ?? question.ItemIds.Count;
@@ -349,7 +348,6 @@ public sealed partial class MemoryService
 
             return kind switch
             {
-                MemoryQuestionKind.Door => AskDoor(),
                 MemoryQuestionKind.Day => AskDay() ?? AskWhen(),
                 MemoryQuestionKind.Visit => AskVisit() ?? AskDay() ?? AskWhen(),
                 MemoryQuestionKind.Time => AskTime() ?? AskWhen(),
@@ -359,12 +357,6 @@ public sealed partial class MemoryService
                 MemoryQuestionKind.When => AskWhen(),
                 _ => AskTrip() ?? AskWhen()
             };
-
-            Question? AskDoor()
-            {
-                var doors = new[] { AskDay(), AskVisit(), AskTime(), AskOnce(), AskWhen() }.OfType<Question>().Select(q => q.Kind.ToString()).Distinct().OrderBy(GetOrder).Take(MinOptions).ToList();
-                return doors.Count < MinOptions ? AskDay() ?? AskWhen() : new(MemoryQuestionKind.Door, []) { Options = doors };
-            }
 
             // With photos of only one or two months there is nothing to guess
             Question? AskWhen()
@@ -609,20 +601,9 @@ public sealed partial class MemoryService
             return list.Count < MinOptions ? null : question with { Options = list, CorrectOption = list.IndexOf(right) };
         }
 
-        /// <summary>An easy start, then photos to compare, a question of the user's choice, a harder one and the zoom as the finale.</summary>
-        private MemoryQuestionKind[] GetKinds(string id)
-        {
-            var number = GetNumber(_viewer.User.Id, default, id);
-            MemoryQuestionKind[] harder = [MemoryQuestionKind.Once, MemoryQuestionKind.Visit, MemoryQuestionKind.Day];
-            return
-            [
-                MemoryQuestionKind.Trip,
-                number % 2 == 0 ? MemoryQuestionKind.Odd : MemoryQuestionKind.First,
-                MemoryQuestionKind.Door,
-                harder[(number / 2) % harder.Length],
-                MemoryQuestionKind.Zoomed
-            ];
-        }
+        /// <summary>Gets all kinds of questions in a random order.</summary>
+        private List<MemoryQuestionKind> GetKinds(string id)
+            => [.. Enum.GetValues<MemoryQuestionKind>().OrderBy(k => GetNumber(_viewer.User.Id, default, id + k))];
 
         /// <summary>Finds a question that the user missed some days ago. It comes back once.</summary>
         private Question? AskAgain()
@@ -668,7 +649,6 @@ public sealed partial class MemoryService
             {
                 MemoryQuestionKind.Trip or MemoryQuestionKind.Zoomed => new(Title: _events.TryGetValue(option, out var entries) ? entries[0].Folder.Event!.Title : "?"),
                 MemoryQuestionKind.Time => new(Hour: int.Parse(option, CultureInfo.InvariantCulture)),
-                MemoryQuestionKind.Door => new(Door: Enum.Parse<MemoryQuestionKind>(option)),
                 MemoryQuestionKind.Visit when option.StartsWith('#') => new(Visit: int.Parse(option.AsSpan(1), CultureInfo.InvariantCulture)),
                 _ => new(Date: option)
             };
