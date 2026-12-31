@@ -199,7 +199,7 @@ export async function getCommands(options) {
         }
     }
 
-    if (canMoveItem(item) && options.deleteItem !== false) {
+    if (canMoveItem(item, user) && options.deleteItem !== false) {
         commands.push({
             name: globalize.translate('FilesMoveToFolder'),
             id: 'movefile',

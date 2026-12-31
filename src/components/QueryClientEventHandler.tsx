@@ -30,12 +30,17 @@ const QueryClientEventHandler: FC = () => {
     }, [clearQueries]);
 
     useEffect(() => {
-        Events.on(document, EventType.REFRESH_NEEDED, invalidateItemQueries);
+        // Search results have a key of their own
+        const onRefreshNeeded = () => {
+            void invalidateItemQueries();
+            void queryClient.invalidateQueries({ queryKey: ['Search'] });
+        };
+        Events.on(document, EventType.REFRESH_NEEDED, onRefreshNeeded);
 
         return () => {
-            Events.off(document, EventType.REFRESH_NEEDED, invalidateItemQueries);
+            Events.off(document, EventType.REFRESH_NEEDED, onRefreshNeeded);
         };
-    }, [invalidateItemQueries]);
+    }, [invalidateItemQueries, queryClient]);
 
     useEffect(() => (
         api?.subscribe([OutboundWebSocketMessageType.UserDataChanged], invalidateItemQueries)

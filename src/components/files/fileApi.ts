@@ -94,9 +94,13 @@ export const canSeeFilesPage = (user?: UserDto | null) => (
 /** Whether a user can open the list of deleted files. */
 export const canSeeDeletedFiles = (user?: UserDto | null) => canDeleteFiles(user) || !!getPolicy(user).EnableFileErasing;
 
-/** Whether the user can rename and move an item. The main folder of a library stays, but folders can be made in it. */
-export const canMoveItem = (item: { Type?: string, CanOrganize?: boolean, Path?: string | null }) => (
+/**
+ * Whether the user can rename and move an item. The main folder of a library stays, but folders can be made in it.
+ * A folder with the main folder of a library in it stays too: the server says so with CanDelete, which counts for the same libraries.
+ */
+export const canMoveItem = (item: { Type?: string, CanOrganize?: boolean, CanDelete?: boolean | null, IsFolder?: boolean | null }, user?: UserDto | null) => (
     !!item.CanOrganize && item.Type !== 'CollectionFolder' && item.Type !== 'UserView'
+    && !(item.IsFolder && item.CanDelete === false && canDeleteFiles(user))
 );
 
 /** Sends a request to the file manager of the server. */

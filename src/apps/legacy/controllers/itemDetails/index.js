@@ -1939,6 +1939,7 @@ export default function (view, params) {
             reloadFromItem(instance, page, pageParams, item, user);
         }).catch((error) => {
             console.error('failed to get item or current user: ', error);
+            loading.hide();
         });
     }
 

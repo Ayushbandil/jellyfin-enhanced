@@ -275,7 +275,7 @@ function showMenuForSelectedItems(e) {
             });
 
             // TODO: Be more dynamic based on what is selected
-            if (canOrganizeFiles(user) && canMoveItem(firstItem)) {
+            if (canOrganizeFiles(user) && canMoveItem(firstItem, user)) {
                 menuItems.push({
                     name: globalize.translate('FilesMoveToFolder'),
                     id: 'movefiles',

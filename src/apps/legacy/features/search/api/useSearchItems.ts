@@ -23,7 +23,7 @@ export const useSearchItems = (
     const { data: artists, isPending: isArtistsPending } = useArtistsSearch(parentId, collectionType, searchTerm);
     const { data: people, isPending: isPeoplePending } = usePeopleSearch(parentId, collectionType, searchTerm);
     const { data: studios, isPending: isStudiosPending } = useStudiosSearch(parentId, collectionType, searchTerm);
-    const { data: videos, isPending: isVideosPending } = useVideoSearch(parentId, collectionType, searchTerm);
+    const { data: videos, dataUpdatedAt: videosUpdatedAt, isPending: isVideosPending } = useVideoSearch(parentId, collectionType, searchTerm);
     const { data: programs, isPending: isProgramsPending } = useProgramsSearch(parentId, collectionType, searchTerm);
     const { data: liveTvSections, isPending: isLiveTvPending } = useLiveTvSearch(parentId, collectionType, searchTerm);
     const { api, user } = useApi();
@@ -36,8 +36,12 @@ export const useSearchItems = (
     const isProgramsEnabled = !isProgramsPending || collectionType;
     const isLiveTvEnabled = !isLiveTvPending || !collectionType || !isLivetv(collectionType);
 
-    return useQuery({
-        queryKey: ['Search', 'Items', collectionType, parentId, searchTerm],
+    return useQuery<Section[]>({
+        queryKey: ['Search', 'Items', collectionType, parentId, searchTerm, videosUpdatedAt],
+        // The videos are part of these results, so read again when they changed, and keep the results on screen meanwhile
+        placeholderData: (previous, query) => (
+            query && query.queryKey.slice(2, 5).every((value, index) => value === [ collectionType, parentId, searchTerm ][index]) ? previous : undefined
+        ),
         queryFn: async ({ signal }) => {
             if (liveTvSections && collectionType && isLivetv(collectionType)) {
                 return sortSections(liveTvSections);

@@ -7,6 +7,7 @@ import loading from 'components/loading/loading';
 import { EventType } from 'constants/eventType';
 import globalize from 'lib/globalize';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
+import { history } from 'RootAppRouter';
 import Events from 'utils/events';
 import { getReadableSize } from 'utils/file';
 import { queryClient } from 'utils/query/queryClient';
@@ -158,13 +159,21 @@ export function describeOperation(operation: FileOperation) {
     return globalize.translate(DONE_TEXT[operation.Kind], items);
 }
 
+/** An item gets a new id with its new place. Goes on with it if the page shows that item. */
+function followItem(oldId?: string | null, newId?: string | null) {
+    if (!oldId || !newId || oldId === newId) return;
+
+    const { pathname, search } = history.location;
+    if (search.includes(oldId)) history.replace(pathname + search.split(oldId).join(newId));
+}
+
 async function showResult(serverId: string, operation: FileOperation) {
     if (operation.Done) {
         showNotice(
             describeOperation(operation),
             operation.CanUndo ? globalize.translate('FilesUndo') : undefined,
             () => {
-                void undoOperation(serverId, operation.Id);
+                void undoOperation(serverId, operation.Id, operation.Entries);
             }
         );
     }
@@ -233,8 +242,10 @@ export async function runFileJob(serverId: string, path: string, data?: unknown)
 class FileJobError extends Error {}
 
 /** Undoes something that was done. */
-export function undoOperation(serverId: string, operationId: string) {
-    return runFileJob(serverId, `History/${operationId}/Undo`);
+export async function undoOperation(serverId: string, operationId: string, entries: FileOperation['Entries'] = []) {
+    const result = await runFileJob(serverId, `History/${operationId}/Undo`);
+    if (entries.length === 1 && result?.Done) followItem(entries[0].ItemId, result.Entries[0]?.ItemId);
+    return result;
 }
 
 async function check(serverId: string, itemIds: string[], destinationId?: string) {
@@ -364,6 +375,7 @@ export async function renameFile(item: FileItem): Promise<boolean> {
     if (!name) return false;
 
     const result = await runFileJob(item.ServerId, 'Rename', { ItemId: item.Id, Name: name + extension });
+    if (result?.Done) followItem(item.Id, result.Entries[0]?.ItemId);
     return !!result?.Done;
 }
 
@@ -551,6 +563,7 @@ export async function moveFiles(serverId: string, itemIds: string[]): Promise<bo
     if (!choice) return false;
 
     const result = await runFileJob(serverId, 'Move', { ItemIds: itemIds, DestinationId: destination.Id, SkipExisting: choice.skipExisting });
+    if (itemIds.length === 1 && result?.Done) followItem(itemIds[0], result.Entries[0]?.ItemId);
     return !!result?.Done;
 }
 
