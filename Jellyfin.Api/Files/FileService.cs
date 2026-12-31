@@ -826,7 +826,7 @@ public sealed partial class FileService : IDisposable
         {
             if (Directory.Exists(path) && UploadOverlay.HasUploads(path))
             {
-                return "It has uploads that aren't in the library yet";
+                return "It has uploads that aren't in the library yet. Move them into the library on the Unsynced page first";
             }
         }
         catch (UploadsUnavailableException)
@@ -835,7 +835,7 @@ public sealed partial class FileService : IDisposable
         }
 
         return FileMover.Exists(path) ? null
-            : item.IsFolder && UploadOverlay.IsAvailable && UploadOverlay.HasUploads(path) ? "It has uploads that aren't in the library yet"
+            : item.IsFolder && UploadOverlay.IsAvailable && UploadOverlay.HasUploads(path) ? "It has uploads that aren't in the library yet. Move them into the library on the Unsynced page first"
             : "It isn't there anymore, or its drive is not connected";
     }
 
