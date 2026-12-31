@@ -294,7 +294,9 @@ public sealed class UploadService : IDisposable
     {
         var user = userId.Equals(Guid.Empty) ? null : _userManager.GetUserById(userId);
         var isAdministrator = user?.HasPermission(PermissionKind.IsAdministrator) == true;
-        if (user is null || (!isAdministrator && !user.HasPermission(PermissionKind.EnableContentUploading)))
+        var isOrganizer = user?.HasPermission(PermissionKind.EnableFileOrganizing) == true;
+        var seesAll = isAdministrator || isOrganizer;
+        if (user is null || (!seesAll && !user.HasPermission(PermissionKind.EnableContentUploading)))
         {
             throw new UploadException(StatusCodes.Status403Forbidden, "NotAllowed", "You are not allowed to upload");
         }
@@ -302,7 +304,7 @@ public sealed class UploadService : IDisposable
         try
         {
             var own = UploadOverlay.GetUserFolder(userId);
-            if (UploadOverlay.Base is null || (!isAdministrator && (own is null || !Directory.Exists(own))))
+            if (UploadOverlay.Base is null || (!seesAll && (own is null || !Directory.Exists(own))))
             {
                 return new([], 0);
             }
@@ -310,9 +312,10 @@ public sealed class UploadService : IDisposable
             var items = _libraryManager.GetItemList(new InternalItemsQuery(user) { IsUnsynced = true, Recursive = true, DtoOptions = new DtoOptions(true) })
                 .DistinctBy(i => i.Path, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(i => i.Path, StringComparer.OrdinalIgnoreCase);
+            var libraries = _libraryManager.GetUserRootFolder().GetChildren(user, true).OfType<Folder>().ToList();
             var otherFiles = 0;
             var folders = new List<WaitingFolderDto>();
-            foreach (var group in UploadOverlay.GetWaitingFiles(isAdministrator ? null : own).GroupBy(f => UploadOverlay.ToLibraryPath(f.DirectoryName!), StringComparer.OrdinalIgnoreCase))
+            foreach (var group in UploadOverlay.GetWaitingFiles(seesAll ? null : own).GroupBy(f => UploadOverlay.ToLibraryPath(f.DirectoryName!), StringComparer.OrdinalIgnoreCase))
             {
                 var files = group.OrderByDescending(f => f.CreationTimeUtc).ToArray();
 
@@ -331,11 +334,12 @@ public sealed class UploadService : IDisposable
                     library,
                     isAdministrator ? group.Key : null,
                     !Directory.Exists(group.Key),
+                    isOrganizer && FilePermissions.IsAllowed(user, PermissionKind.EnableFileOrganizing, group.Key, libraries),
                     isAdministrator ? files.Select(f => f.DirectoryName!).Distinct().Order(StringComparer.Ordinal).Select(d => new WaitingSourceDto(UploadOverlay.GetUploader(d)!, d)).ToArray() : [],
                     files.Select(f =>
                     {
                         var item = items.GetValueOrDefault(f.FullName);
-                        return new WaitingFileDto(item?.Id, f.Name, UploadOverlay.GetUploader(f.FullName)!, f.Length, f.CreationTimeUtc, item?.GetBaseItemKind().ToString(), item?.MediaType.ToString(), item?.HasImage(ImageType.Primary) == true);
+                        return new WaitingFileDto(Files.FileService.GetUploadKey(f.FullName), item?.Id, f.Name, UploadOverlay.GetUploader(f.FullName)!, f.Length, f.CreationTimeUtc, item?.GetBaseItemKind().ToString(), item?.MediaType.ToString(), item?.HasImage(ImageType.Primary) == true);
                     }).ToArray()));
             }
 

@@ -53,9 +53,10 @@ public record WaitingUploadsDto(IReadOnlyList<WaitingFolderDto> Folders, int Oth
 /// <param name="Library">The name of its library.</param>
 /// <param name="Path">Where the files belong. Only administrators see this.</param>
 /// <param name="IsNew">Whether the folder doesn't exist in the library yet.</param>
+/// <param name="CanMove">Whether the user can move the files into the library.</param>
 /// <param name="Sources">Where the files are now, for each uploader. Only administrators see this.</param>
 /// <param name="Files">The files, the newest upload first.</param>
-public record WaitingFolderDto(Guid? Id, string Name, string? Library, string? Path, bool IsNew, IReadOnlyList<WaitingSourceDto> Sources, IReadOnlyList<WaitingFileDto> Files);
+public record WaitingFolderDto(Guid? Id, string Name, string? Library, string? Path, bool IsNew, bool CanMove, IReadOnlyList<WaitingSourceDto> Sources, IReadOnlyList<WaitingFileDto> Files);
 
 /// <summary>A folder in uploads.</summary>
 /// <param name="Uploader">The name of the uploader.</param>
@@ -63,6 +64,7 @@ public record WaitingFolderDto(Guid? Id, string Name, string? Library, string? P
 public record WaitingSourceDto(string Uploader, string Path);
 
 /// <summary>A waiting upload.</summary>
+/// <param name="Key">The key to move it into the library with.</param>
 /// <param name="Id">The item, or null if Jellyfin doesn't list the file.</param>
 /// <param name="Name">The file name.</param>
 /// <param name="Uploader">The name of the uploader.</param>
@@ -71,4 +73,4 @@ public record WaitingSourceDto(string Uploader, string Path);
 /// <param name="Type">The type of the item.</param>
 /// <param name="MediaType">The media type of the item.</param>
 /// <param name="HasImage">Whether there is a picture of it.</param>
-public record WaitingFileDto(Guid? Id, string Name, string Uploader, long Size, DateTime Uploaded, string? Type, string? MediaType, bool HasImage);
+public record WaitingFileDto(string Key, Guid? Id, string Name, string Uploader, long Size, DateTime Uploaded, string? Type, string? MediaType, bool HasImage);

@@ -41,6 +41,28 @@ public interface IItemPersistenceService
     Task ReattachUserDataAsync(BaseItem item, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Gives items of files that were moved their new IDs and paths. Everything that belongs to the items stays with them.
+    /// </summary>
+    /// <param name="moves">The items.</param>
+    /// <returns>The IDs of the playlists and collections that have one of the items.</returns>
+    IReadOnlyList<Guid> MoveItems(IReadOnlyList<ItemMove> moves);
+
+    /// <summary>
+    /// Finds the items of a file or folder and everything in it.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <param name="isFolder">Whether to look for more in it.</param>
+    /// <returns>The IDs, the one of the path itself first.</returns>
+    IReadOnlyList<Guid> GetIdsByPath(string path, bool isFolder);
+
+    /// <summary>
+    /// Gets what users did with items, to restore it when the files come back.
+    /// </summary>
+    /// <param name="ids">The items.</param>
+    /// <returns>The items that have something to save.</returns>
+    IReadOnlyList<SavedItem> GetSavedItems(IReadOnlyList<Guid> ids);
+
+    /// <summary>
     /// Updates inherited values.
     /// </summary>
     void UpdateInheritedValues();

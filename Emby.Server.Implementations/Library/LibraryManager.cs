@@ -62,7 +62,7 @@ namespace Emby.Server.Implementations.Library
     /// <summary>
     /// Class LibraryManager.
     /// </summary>
-    public class LibraryManager : ILibraryManager
+    public partial class LibraryManager : ILibraryManager
     {
         private const string ShortcutFileExtension = ".mblink";
 

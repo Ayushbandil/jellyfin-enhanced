@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
@@ -642,6 +643,36 @@ public sealed partial class MemoryService : IMemoryService
                 return null;
         }
     }
+
+    /// <inheritdoc />
+    public void Move(IReadOnlyDictionary<Guid, Guid> ids)
+    {
+        if (ids.Count == 0 || !Directory.Exists(_folder))
+        {
+            return;
+        }
+
+        lock (_lock)
+        {
+            foreach (var file in Directory.EnumerateFiles(_folder, "*.json"))
+            {
+                var text = File.ReadAllText(file);
+
+                // The IDs are in several places, and nothing else in the file looks like one of them
+                var changed = GuidRegex().Replace(text, m => Guid.TryParse(m.Value, out var id) && ids.TryGetValue(id, out var newId)
+                    ? newId.ToString(m.Value.Contains('-', StringComparison.Ordinal) ? "D" : "N")
+                    : m.Value);
+                if (changed != text)
+                {
+                    File.WriteAllText(file + ".tmp", changed);
+                    File.Move(file + ".tmp", file, true);
+                }
+            }
+        }
+    }
+
+    [GeneratedRegex("[0-9a-fA-F]{32}|[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")]
+    private static partial Regex GuidRegex();
 
     private string GetFile(Guid userId) => Path.Combine(_folder, userId.ToString("N") + ".json");
 

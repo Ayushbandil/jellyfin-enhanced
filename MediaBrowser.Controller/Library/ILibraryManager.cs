@@ -10,6 +10,7 @@ using Jellyfin.Database.Implementations.Enums;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
+using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Controller.Resolvers;
 using MediaBrowser.Controller.Sorting;
@@ -336,6 +337,20 @@ namespace MediaBrowser.Controller.Library
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Returns a Task that can be awaited.</returns>
         Task UpdateItemAsync(BaseItem item, BaseItem parent, ItemUpdateType updateReason, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Follows files and folders that were moved or renamed. The items keep everything, only their IDs change.
+        /// </summary>
+        /// <param name="moved">What was moved.</param>
+        /// <returns>The old IDs with the new ones.</returns>
+        Task<IReadOnlyDictionary<Guid, Guid>> FollowMovesAsync(IReadOnlyList<MovedPath> moved);
+
+        /// <summary>
+        /// Turns a folder that got its first photos into an album. A scan would make a new item instead, and forget what users did with everything in it.
+        /// </summary>
+        /// <param name="folder">The folder.</param>
+        /// <returns>The old ID with the new one, or nothing if the folder stays as it is.</returns>
+        IReadOnlyDictionary<Guid, Guid> ConvertToAlbum(Folder folder);
 
         /// <summary>
         /// Reattaches the user data to the item.

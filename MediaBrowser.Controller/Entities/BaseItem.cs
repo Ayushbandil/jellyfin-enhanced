@@ -883,6 +883,13 @@ namespace MediaBrowser.Controller.Entities
                 return true;
             }
 
+            // Files in libraries have a permission of their own
+            if (SourceType == SourceType.Library && FilePermissions.IsInLibrary(Path, allCollectionFolders))
+            {
+                return FilePermissions.IsAllowed(user, PermissionKind.EnableFileDeletion, Path, allCollectionFolders)
+                    && !FilePermissions.IsProtected(Path, allCollectionFolders);
+            }
+
             if (user.HasPermission(PermissionKind.EnableContentDeletion))
             {
                 return true;

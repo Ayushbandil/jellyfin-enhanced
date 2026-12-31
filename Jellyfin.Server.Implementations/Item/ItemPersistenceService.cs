@@ -25,7 +25,7 @@ namespace Jellyfin.Server.Implementations.Item;
 /// <summary>
 /// Handles item persistence operations (save, delete, update).
 /// </summary>
-public class ItemPersistenceService : IItemPersistenceService
+public partial class ItemPersistenceService : IItemPersistenceService
 {
     private readonly IDbContextFactory<JellyfinDbContext> _dbProvider;
     private readonly IServerApplicationHost _appHost;

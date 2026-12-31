@@ -151,6 +151,8 @@ namespace Jellyfin.Server
             });
 
             services.AddSingleton<Jellyfin.Api.Uploads.UploadService>();
+            services.AddSingleton<Jellyfin.Api.Files.FileService>();
+            services.AddHostedService<Jellyfin.Api.Files.FileRecoveryHost>();
             services.AddHostedService<RecordingsHost>();
             services.AddHostedService<AutoDiscoveryHost>();
             services.AddHostedService<NfoUserDataSaver>();

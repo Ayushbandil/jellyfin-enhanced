@@ -152,6 +152,11 @@ namespace MediaBrowser.Model.Dto
         public bool? NeedsPreview { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the user can rename and move this file or folder, or make folders in it.
+        /// </summary>
+        public bool? CanOrganize { get; set; }
+
+        /// <summary>
         /// Gets or sets the official rating.
         /// </summary>
         /// <value>The official rating.</value>

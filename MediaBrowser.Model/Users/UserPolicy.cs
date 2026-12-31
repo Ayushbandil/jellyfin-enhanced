@@ -161,6 +161,26 @@ namespace MediaBrowser.Model.Users
         public int UploadLimitGigabytes { get; set; } = 50;
 
         /// <summary>
+        /// Gets or sets a value indicating whether the user can make, rename and move files and folders in libraries.
+        /// </summary>
+        public bool EnableFileOrganizing { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the user can delete files in libraries and put them back.
+        /// </summary>
+        public bool EnableFileDeletion { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the user can erase deleted files for good.
+        /// </summary>
+        public bool EnableFileErasing { get; set; }
+
+        /// <summary>
+        /// Gets or sets the libraries in which the user can manage files. Without any, it is all libraries that the user can open.
+        /// </summary>
+        public Guid[] FileManagementFolders { get; set; } = [];
+
+        /// <summary>
         /// Gets or sets a value indicating whether [enable synchronize].
         /// </summary>
         /// <value><c>true</c> if [enable synchronize]; otherwise, <c>false</c>.</value>

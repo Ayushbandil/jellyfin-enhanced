@@ -9,6 +9,7 @@ using System.Linq;
 using Jellyfin.Data;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
+using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Common;
 using MediaBrowser.Controller.Channels;
@@ -479,6 +480,9 @@ namespace Emby.Server.Implementations.Dto
                     : allCollectionFolders is not null
                         ? item.CanDelete(user, allCollectionFolders)
                         : item.CanDelete(user);
+                dto.CanOrganize = user is not null && user.HasPermission(PermissionKind.EnableFileOrganizing)
+                    && FilePermissions.CanOrganize(user, item, allCollectionFolders ?? _libraryManager.GetUserRootFolder().Children.OfType<Folder>().ToList())
+                    ? true : null;
             }
 
             if (options.ContainsField(ItemFields.CanDownload))

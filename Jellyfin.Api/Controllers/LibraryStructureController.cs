@@ -280,6 +280,7 @@ public class LibraryStructureController : BaseJellyfinApiController
             PreferenceKind.EnabledFolders,
             PreferenceKind.BlockedMediaFolders,
             PreferenceKind.EnableContentDeletionFromFolders,
+            PreferenceKind.FileManagementFolders,
             PreferenceKind.LatestItemExcludes,
             PreferenceKind.MyMediaExcludes,
             PreferenceKind.GroupedFolders,

@@ -73,5 +73,10 @@ public enum PreferenceKind
     /// <summary>
     /// How many GB of uploads can wait. The number is far from Jellyfin's own, so that a later version can't give it another meaning.
     /// </summary>
-    UploadLimitGigabytes = 10001
+    UploadLimitGigabytes = 10001,
+
+    /// <summary>
+    /// The libraries in which the user can manage files, or none for all libraries that the user can open.
+    /// </summary>
+    FileManagementFolders = 10002
 }

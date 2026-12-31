@@ -129,4 +129,19 @@ public enum PermissionKind
     /// Whether the user can upload photos and videos. The number is far from Jellyfin's own, so that a later version can't give it another meaning.
     /// </summary>
     EnableContentUploading = 10001,
+
+    /// <summary>
+    /// Whether the user can make, rename and move files and folders in libraries.
+    /// </summary>
+    EnableFileOrganizing = 10002,
+
+    /// <summary>
+    /// Whether the user can delete files in libraries and put them back. It replaces Jellyfin's own setting, which can't tell films from photos and has no way back.
+    /// </summary>
+    EnableFileDeletion = 10003,
+
+    /// <summary>
+    /// Whether the user can erase deleted files for good.
+    /// </summary>
+    EnableFileErasing = 10004,
 }

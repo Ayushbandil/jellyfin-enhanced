@@ -31,6 +31,10 @@ public interface IMemoryService
     /// <param name="cancellationToken">The cancellation token.</param>
     void CleanUp(CancellationToken cancellationToken);
 
+    /// <summary>Remembers the new IDs of files that were moved.</summary>
+    /// <param name="ids">The old IDs with the new ones.</param>
+    void Move(IReadOnlyDictionary<Guid, Guid> ids);
+
     /// <summary>Gets the memories of a day. Only what the user can open right now is in them.</summary>
     /// <param name="user">The user.</param>
     /// <param name="date">The day.</param>

@@ -508,6 +508,10 @@ namespace Jellyfin.Server.Implementations.Users
                     EnableContentDownloading = user.HasPermission(PermissionKind.EnableContentDownloading),
                     EnableContentUploading = user.HasPermission(PermissionKind.EnableContentUploading),
                     UploadLimitGigabytes = user.GetPreferenceValues<int>(PreferenceKind.UploadLimitGigabytes).DefaultIfEmpty(50).First(),
+                    EnableFileOrganizing = user.HasPermission(PermissionKind.EnableFileOrganizing),
+                    EnableFileDeletion = user.HasPermission(PermissionKind.EnableFileDeletion),
+                    EnableFileErasing = user.HasPermission(PermissionKind.EnableFileErasing),
+                    FileManagementFolders = user.GetPreferenceValues<Guid>(PreferenceKind.FileManagementFolders),
                     EnableSyncTranscoding = user.HasPermission(PermissionKind.EnableSyncTranscoding),
                     EnableMediaConversion = user.HasPermission(PermissionKind.EnableMediaConversion),
                     EnableAllChannels = user.HasPermission(PermissionKind.EnableAllChannels),
@@ -895,6 +899,10 @@ namespace Jellyfin.Server.Implementations.Users
                     user.SetPermission(PermissionKind.EnableContentDownloading, policy.EnableContentDownloading);
                     user.SetPermission(PermissionKind.EnableContentUploading, policy.EnableContentUploading);
                     user.SetPreference(PreferenceKind.UploadLimitGigabytes, new[] { Math.Max(0, policy.UploadLimitGigabytes) });
+                    user.SetPermission(PermissionKind.EnableFileOrganizing, policy.EnableFileOrganizing);
+                    user.SetPermission(PermissionKind.EnableFileDeletion, policy.EnableFileDeletion);
+                    user.SetPermission(PermissionKind.EnableFileErasing, policy.EnableFileErasing);
+                    user.SetPreference(PreferenceKind.FileManagementFolders, policy.FileManagementFolders ?? []);
                     user.SetPermission(PermissionKind.EnableSyncTranscoding, policy.EnableSyncTranscoding);
                     user.SetPermission(PermissionKind.EnableMediaConversion, policy.EnableMediaConversion);
                     user.SetPermission(PermissionKind.EnableAllChannels, policy.EnableAllChannels);

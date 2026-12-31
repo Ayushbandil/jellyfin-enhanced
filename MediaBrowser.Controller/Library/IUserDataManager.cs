@@ -20,6 +20,13 @@ namespace MediaBrowser.Controller.Library
         event EventHandler<UserDataSaveEventArgs>? UserDataSaved;
 
         /// <summary>
+        /// Forgets what is kept in memory about items, because another file can get their IDs.
+        /// </summary>
+        /// <param name="users">The users.</param>
+        /// <param name="itemIds">The items.</param>
+        void Forget(IEnumerable<User> users, IReadOnlyCollection<Guid> itemIds);
+
+        /// <summary>
         /// Saves the user data.
         /// </summary>
         /// <param name="user">The user.</param>

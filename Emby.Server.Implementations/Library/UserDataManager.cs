@@ -47,6 +47,18 @@ namespace Emby.Server.Implementations.Library
         public event EventHandler<UserDataSaveEventArgs>? UserDataSaved;
 
         /// <inheritdoc />
+        public void Forget(IEnumerable<User> users, IReadOnlyCollection<Guid> itemIds)
+        {
+            foreach (var user in users)
+            {
+                foreach (var id in itemIds)
+                {
+                    _cache.TryRemove(GetCacheKey(user.InternalId, id), out _);
+                }
+            }
+        }
+
+        /// <inheritdoc />
         public void SaveUserData(User user, BaseItem item, UserItemData userData, UserDataSaveReason reason, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(userData);

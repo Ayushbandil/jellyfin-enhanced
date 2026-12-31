@@ -8,9 +8,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Api.Attributes;
 using Jellyfin.Api.Extensions;
+using Jellyfin.Api.Files;
 using Jellyfin.Api.Helpers;
 using Jellyfin.Api.ModelBinders;
 using Jellyfin.Api.Models.LibraryDtos;
+using Jellyfin.Api.Uploads;
 using Jellyfin.Data;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
@@ -63,6 +65,7 @@ public class LibraryController : BaseJellyfinApiController
     private readonly ILogger<LibraryController> _logger;
     private readonly IServerConfigurationManager _serverConfigurationManager;
     private readonly IVideoDownloadService _videoDownloads;
+    private readonly FileService _files;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LibraryController"/> class.
@@ -79,6 +82,7 @@ public class LibraryController : BaseJellyfinApiController
     /// <param name="logger">Instance of the <see cref="ILogger{LibraryController}"/> interface.</param>
     /// <param name="serverConfigurationManager">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
     /// <param name="videoDownloads">Instance of the <see cref="IVideoDownloadService"/> interface.</param>
+    /// <param name="files">The file service.</param>
     public LibraryController(
         IProviderManager providerManager,
         ISimilarItemsManager similarItemsManager,
@@ -91,7 +95,8 @@ public class LibraryController : BaseJellyfinApiController
         ILibraryMonitor libraryMonitor,
         ILogger<LibraryController> logger,
         IServerConfigurationManager serverConfigurationManager,
-        IVideoDownloadService videoDownloads)
+        IVideoDownloadService videoDownloads,
+        FileService files)
     {
         _providerManager = providerManager;
         _similarItemsManager = similarItemsManager;
@@ -105,6 +110,7 @@ public class LibraryController : BaseJellyfinApiController
         _logger = logger;
         _serverConfigurationManager = serverConfigurationManager;
         _videoDownloads = videoDownloads;
+        _files = files;
     }
 
     /// <summary>
@@ -372,7 +378,7 @@ public class LibraryController : BaseJellyfinApiController
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult DeleteItem(Guid itemId)
+    public async Task<ActionResult> DeleteItem(Guid itemId)
     {
         var userId = User.GetUserId();
         var isApiKey = User.GetIsApiKey();
@@ -389,6 +395,11 @@ public class LibraryController : BaseJellyfinApiController
         if (item is null)
         {
             return NotFound();
+        }
+
+        if (_files.IsLibraryFile(item))
+        {
+            return await DeleteFilesAsync(userId, [itemId]).ConfigureAwait(false);
         }
 
         if (user is not null && !item.CanDelete(user))
@@ -416,7 +427,7 @@ public class LibraryController : BaseJellyfinApiController
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult DeleteItems([FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] Guid[] ids)
+    public async Task<ActionResult> DeleteItems([FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] Guid[] ids)
     {
         var isApiKey = User.GetIsApiKey();
         var userId = User.GetUserId();
@@ -429,12 +440,19 @@ public class LibraryController : BaseJellyfinApiController
             return Unauthorized("Unauthorized access");
         }
 
+        var files = new List<Guid>();
         foreach (var i in ids)
         {
             var item = _libraryManager.GetItemById<BaseItem>(i, user);
             if (item is null)
             {
                 return NotFound();
+            }
+
+            if (_files.IsLibraryFile(item))
+            {
+                files.Add(i);
+                continue;
             }
 
             if (user is not null && !item.CanDelete(user))
@@ -448,7 +466,21 @@ public class LibraryController : BaseJellyfinApiController
                 true);
         }
 
-        return NoContent();
+        return files.Count == 0 ? NoContent() : await DeleteFilesAsync(userId, files).ConfigureAwait(false);
+    }
+
+    // Nothing in a library is erased, also when another app asks for it
+    private async Task<ActionResult> DeleteFilesAsync(Guid userId, IReadOnlyList<Guid> ids)
+    {
+        try
+        {
+            var result = (await _files.DeleteAsync(userId, new(ids, null), true).ConfigureAwait(false)).Result!;
+            return result.Done == result.Total ? NoContent() : Conflict(new UploadErrorDto("Problem", result.Entries[0].Name + ": " + result.Entries[0].Error));
+        }
+        catch (FileException ex)
+        {
+            return StatusCode(ex.Status, new UploadErrorDto(ex.Code, ex.Message));
+        }
     }
 
     /// <summary>
