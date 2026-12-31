@@ -39,15 +39,15 @@ public sealed partial class MemoryService
         private static readonly Dictionary<MemoryQuestionKind, (int Weight, Feel Feel, int Group)> _kinds = new()
         {
             [MemoryQuestionKind.Trip] = (9, Feel.Title, 0),
-            [MemoryQuestionKind.Zoomed] = (7, Feel.Title, 1),
-            [MemoryQuestionKind.Find] = (13, Feel.Compare, 2),
+            [MemoryQuestionKind.Zoomed] = (7, Feel.Title, 0),
+            [MemoryQuestionKind.Find] = (13, Feel.Compare, 0),
             [MemoryQuestionKind.SameTrip] = (12, Feel.Compare, 3),
             [MemoryQuestionKind.Odd] = (10, Feel.Compare, 3),
             [MemoryQuestionKind.OddYear] = (4, Feel.Compare, 3),
             [MemoryQuestionKind.First] = (5, Feel.Compare, 4),
             [MemoryQuestionKind.Latest] = (6, Feel.Compare, 4),
             [MemoryQuestionKind.FirstVisit] = (2, Feel.Compare, 5),
-            [MemoryQuestionKind.Visits] = (12, Feel.Compare, 5),
+            [MemoryQuestionKind.Visits] = (9, Feel.Compare, 5),
             [MemoryQuestionKind.Visit] = (5, Feel.Calendar, 5),
             [MemoryQuestionKind.Year] = (7, Feel.Calendar, 6),
             [MemoryQuestionKind.When] = (5, Feel.Calendar, 6),
@@ -77,9 +77,9 @@ public sealed partial class MemoryService
 
             // A missed question comes back in every second round at most, and not as the first one
             var again = _data.HadAgain ? null : AskAgain(round.Id);
-            var place = 1 + (int)(GetGameNumber(round.Id + "again") % (QuestionsPerRound - 2));
+            var place = 1 + (int)(GetGameNumber(round.Id + "again") % (QuestionsPerRound - 1));
             _data.HadAgain = again is not null;
-            for (var i = 0; i < QuestionsPerRound - 1; i++)
+            for (var i = 0; i < QuestionsPerRound; i++)
             {
                 if ((again is not null && i == place ? again : Compose(round, i, i < place ? again : null)) is { } question)
                 {
@@ -87,10 +87,13 @@ public sealed partial class MemoryService
                 }
             }
 
-            return round.Questions.Count == QuestionsPerRound - 1 ? round : round with { Count = round.Questions.Count };
+            return round with { Count = round.Questions.Count };
         }
 
-        /// <summary>Finds a question for a place in the round. The rules get looser until there is one.</summary>
+        /// <summary>
+        /// Finds a question for a place in the round. The rules get looser until there is one: first the order of the kinds, then kinds that are alike.
+        /// Only a small library has the same event twice in a round, and only a tiny one the same photo.
+        /// </summary>
         private Question? Compose(Round round, int number, Question? later = null)
         {
             var others = later is null ? round.Questions : [.. round.Questions, later];
@@ -98,57 +101,22 @@ public sealed partial class MemoryService
             var after = number < round.Questions.Count ? _kinds[round.Questions[number].Kind].Feel : (Feel?)null;
             var seed = FormattableString.Invariant($"{Guid.NewGuid():N}{number}");
             var kinds = _kinds.OrderBy(k => -Math.Log((GetGameNumber(seed + k.Key) + 1.0) / ulong.MaxValue) / k.Value.Weight).ToList();
-            for (var level = 0; level < 4; level++)
+            for (var level = 0; level < 5; level++)
             {
                 foreach (var (kind, (_, feel, group)) in kinds)
                 {
-                    // The finale compares photos too, so the question before it has one photo
-                    var isFine = level >= 2
-                        || (feel != before
-                            && feel != after
-                            && !(feel == Feel.Compare && number == QuestionsPerRound - 2)
-                            && !(feel == Feel.Calendar && others.Count(q => _kinds[q.Kind].Feel == Feel.Calendar) >= MaxCalendar)
-                            && others.TrueForAll(q => _kinds[q.Kind].Group != group));
+                    var isFine = (level >= 1
+                            || (feel != before
+                                && feel != after
+                                && !(feel == Feel.Calendar && others.Count(q => _kinds[q.Kind].Feel == Feel.Calendar) >= MaxCalendar)))
+                        && (level >= 2 || others.TrueForAll(q => _kinds[q.Kind].Group != group))
+                        && (level >= 4 || others.TrueForAll(q => q.Kind != kind));
                     if (isFine
-                        && (level >= 3 || others.TrueForAll(q => q.Kind != kind))
-                        && new Asker(this, others, seed + kind, level == 0).Ask(kind) is { } question)
+                        && new Asker(this, others, seed + kind, level < 3).Ask(kind) is { } question
+                        && (level >= 4 || others.TrueForAll(q => !GetPhotos(q).Intersect(question.ItemIds).Any())))
                     {
                         return question;
                     }
-                }
-            }
-
-            return null;
-        }
-
-        /// <summary>The last question is about the photos of the others. Looking at the answers pays off, also for someone who wasn't there.</summary>
-        private Question? AskFinale(Round round)
-        {
-            if (round.Questions.Count != OptionCount)
-            {
-                return null;
-            }
-
-            var photos = round.Questions.Select(q => _viewer.Index.ById.GetValueOrDefault(q.GetAnswerPhoto())).OfType<Entry>().Distinct().ToList();
-            if (photos.Count != OptionCount || !photos.TrueForAll(p => _viewer.Filter([p], _hidden).Count > 0 && IsPhotoUsable(p)))
-            {
-                return null;
-            }
-
-            var seed = round.Id + "finale";
-            photos = [.. photos.OrderBy(p => GetGameNumber(seed + p.Id))];
-            var used = round.Questions.Select(q => _kinds[q.Kind].Group).ToHashSet();
-            foreach (var kind in new[] { MemoryQuestionKind.First, MemoryQuestionKind.Latest, MemoryQuestionKind.Find }
-                .OrderBy(k => used.Contains(_kinds[k].Group))
-                .ThenBy(k => k == MemoryQuestionKind.Find && round.Questions.Exists(q => _kinds[q.Kind].Feel == Feel.Title))
-                .ThenBy(k => GetGameNumber(seed + k)))
-            {
-                var question = kind == MemoryQuestionKind.Find
-                    ? AskFind(photos, photos.OrderBy(p => GetGameNumber(seed + "title" + p.Id)))
-                    : AskOrder(kind, photos, OrderMonths - 1);
-                if (question is not null)
-                {
-                    return question with { IsFinale = true };
                 }
             }
 

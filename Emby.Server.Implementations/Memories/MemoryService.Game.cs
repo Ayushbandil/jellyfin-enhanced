@@ -315,7 +315,7 @@ public sealed partial class MemoryService
             return Continue(round);
         }
 
-        /// <summary>Adds the finale once all other questions have an answer.</summary>
+        /// <summary>Adds the last question to a round of an older version, which only had the others at the start.</summary>
         public Round Continue(Round round)
         {
             if (round.Questions.Count >= round.Count || !round.Questions.TrueForAll(q => q.Result is not null))
@@ -323,7 +323,7 @@ public sealed partial class MemoryService
                 return round;
             }
 
-            if ((AskFinale(round) ?? Compose(round, round.Questions.Count)) is { } last)
+            if (Compose(round, round.Questions.Count) is { } last)
             {
                 round.Questions.Add(last);
             }

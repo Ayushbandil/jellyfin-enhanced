@@ -74,6 +74,7 @@ internal sealed class MemoryUserData
 
         public bool IsAgain { get; init; }
 
+        /// <summary>Gets a value indicating whether the photos are the ones of the questions before. Only rounds of an older version have such a question.</summary>
         public bool IsFinale { get; init; }
 
         public Result? Result { get; init; }
