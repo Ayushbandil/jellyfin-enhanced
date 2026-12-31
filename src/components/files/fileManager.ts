@@ -450,7 +450,7 @@ function pickFolder(serverId: string, itemIds: string[]): Promise<FolderItem | u
 
                 try {
                     const result = current ?
-                        await apiClient.getItems(userId, { ParentId: current.Id, IsFolder: true, Fields: 'CanDelete,Path', SortBy: 'SortName', EnableImages: false, EnableUserData: false }) :
+                        await apiClient.getItems(userId, { ParentId: current.Id, Filters: 'IsFolder', Fields: 'CanDelete,Path', SortBy: 'SortName', EnableImages: false, EnableUserData: false }) :
                         await apiClient.getUserViews({}, userId);
                     if (id !== request) return;
 

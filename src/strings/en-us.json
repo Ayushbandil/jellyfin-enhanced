@@ -2175,7 +2175,7 @@
     "FilesDoneNewFolder": "{0} created",
     "FilesDonePutBack": "{0} put back",
     "FilesDoneRename": "{0} renamed",
-    "FilesDoneUndo": "{0} undone",
+    "FilesDoneUndo": "Undone: {0}",
     "FilesUndo": "Undo",
     "FilesStop": "Stop",
     "FilesWaiting": "Waiting for the library scan or another change…",

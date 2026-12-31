@@ -6,8 +6,11 @@ import globalize from 'lib/globalize';
 
 import { loadFilePolicy, updateFilePermission } from '../utils/filePolicy';
 
+/** Libraries that are only lists and have no files of their own. */
+const LISTS = [ 'boxsets', 'playlists' ];
+
 interface FilePermissionProps {
-    folders: { Id?: string, Name?: string | null }[]
+    folders: { Id?: string, Name?: string | null, CollectionType?: string | null }[]
     policy?: UserPolicy
 }
 
@@ -48,7 +51,7 @@ const FilePermission: FC<FilePermissionProps> = ({ folders, policy }) => {
                 <div className='checkboxList paperList' style={{ padding: '.5em 1em' }}>
                     <CheckBoxElement className='chkFileAllFolders' title='OptionFileAllLibraries' />
                     <div className='fileFolders'>
-                        {folders.map(({ Id, Name }) => (
+                        {folders.filter(({ CollectionType }) => !LISTS.includes(CollectionType ?? '')).map(({ Id, Name }) => (
                             <CheckBoxElement key={Id} className='chkFileFolder' itemId={Id} itemName={Name} />
                         ))}
                     </div>

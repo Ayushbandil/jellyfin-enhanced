@@ -69,7 +69,7 @@ const DeletedRow: FC<DeletedRowProps> = ({ file, isSelected, onSelect, onPutBack
                 {!file.IsAvailable && <div className='secondary'>{globalize.translate('FilesNoDrive')}</div>}
             </div>
             {onPutBack && !file.IsOriginal && file.IsAvailable && (
-                <Button className='btnPutBack' onClick={onClick}>{globalize.translate('FilesPutBack')}</Button>
+                <Button className='btnPutBack' variant='text' onClick={onClick}>{globalize.translate('FilesPutBack')}</Button>
             )}
         </div>
     );
@@ -172,7 +172,21 @@ const KIND_ICONS: Record<FileOperationKind, string> = {
     Undo: 'undo'
 };
 
-const HistoryEntry: FC<{ entry: FileEntry, kind: FileOperationKind, serverId: string }> = ({ entry, kind, serverId }) => {
+interface HistoryLinkProps {
+    entry?: FileEntry
+    text: string
+    serverId: string
+}
+
+/** Opens a file or folder, if it is still in the library. */
+const HistoryLink: FC<HistoryLinkProps> = ({ entry, text, serverId }) => {
+    if (!entry?.ItemId) return <span>{text}</span>;
+
+    const path = entry.IsFolder ? `/list?parentId=${entry.ItemId}` : `/details?id=${entry.ItemId}`;
+    return <Link className='button-link' to={`${path}&serverId=${serverId}`}>{text}</Link>;
+};
+
+const HistoryEntry: FC<{ entry: FileEntry, isOnly: boolean, kind: FileOperationKind, serverId: string }> = ({ entry, isOnly, kind, serverId }) => {
     const name = entry.NewName ? globalize.translate('FilesFromTo', entry.Name, entry.NewName) : entry.Name;
     const place = entry.From && entry.To && entry.From !== entry.To && kind !== 'MoveUploads' ?
         globalize.translate('FilesFromTo', entry.From, entry.To) :
@@ -180,9 +194,7 @@ const HistoryEntry: FC<{ entry: FileEntry, kind: FileOperationKind, serverId: st
 
     return (
         <li>
-            {entry.ItemId ? (
-                <Link className='button-link' to={entry.IsFolder ? `/list?parentId=${entry.ItemId}&serverId=${serverId}` : `/details?id=${entry.ItemId}&serverId=${serverId}`}>{name}</Link>
-            ) : name}
+            {isOnly ? entry.NewName && <div className='secondary'>{name}</div> : <HistoryLink entry={entry} text={name} serverId={serverId} />}
             <div className='secondary'>{place}</div>
             {entry.Error && <div className='fileError'>{entry.Error}</div>}
         </li>
@@ -196,24 +208,27 @@ const HistoryRow: FC<{ operation: FileOperation, serverId: string }> = ({ operat
         });
     }, [ operation.Id, serverId ]);
     const entries = operation.Entries.slice(0, MAX_ENTRIES);
+    const isOnly = operation.Total === 1;
 
     return (
         <div className='listItem listItem-border fileRow'>
             <span className={`material-icons fileIcon ${KIND_ICONS[operation.Kind]}`} aria-hidden='true' />
             <div className='fileText'>
-                <div className='fileName'>{describeOperation(operation)}</div>
+                <div className='fileName'>
+                    <HistoryLink entry={isOnly ? entries[0] : undefined} text={describeOperation(operation)} serverId={serverId} />
+                </div>
                 <div className='secondary'>
                     {formatTime(operation.Time)} {globalize.translate('FilesBy', operation.User)}
                     {operation.IsUndone && ` · ${globalize.translate('FilesUndone')}`}
                 </div>
                 <ul className='fileEntries'>
                     {entries.map(entry => (
-                        <HistoryEntry key={`${entry.From}/${entry.Name}/${entry.NewName}`} entry={entry} kind={operation.Kind} serverId={serverId} />
+                        <HistoryEntry key={`${entry.From}/${entry.Name}/${entry.NewName}`} entry={entry} isOnly={isOnly} kind={operation.Kind} serverId={serverId} />
                     ))}
                     {operation.Total > entries.length && <li>{globalize.translate('FilesMore', operation.Total - entries.length)}</li>}
                 </ul>
             </div>
-            {operation.CanUndo && <Button className='btnUndo' onClick={onUndo}>{globalize.translate('FilesUndo')}</Button>}
+            {operation.CanUndo && <Button className='btnUndo' variant='text' onClick={onUndo}>{globalize.translate('FilesUndo')}</Button>}
         </div>
     );
 };
