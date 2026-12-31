@@ -1,0 +1,22 @@
+.videoDownloadDialog {
+    box-sizing: border-box;
+    width: 22em;
+    max-width: 90vw;
+    padding: 1.5em;
+    text-align: center;
+}
+
+.videoDownloadTitle {
+    margin: 0 0 1em;
+}
+
+.videoDownloadProgress {
+    width: 100%;
+    height: 0.5em;
+    accent-color: #00a4dc;
+}
+
+.videoDownloadText {
+    min-height: 1.5em;
+    font-variant-numeric: tabular-nums;
+}

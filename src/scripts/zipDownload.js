@@ -117,14 +117,13 @@ export async function downloadAsZip({ itemIds, serverId, name, mediaType }) {
 
     const item = itemIds.length === 1 ? await apiClient.getItem(apiClient.getCurrentUserId(), itemIds[0]) : null;
     if (item && !item.IsFolder && info.FileCount === 1) {
-        download([{
+        return download([{
             url: getLibraryApi(api).getDownloadUrl({ itemId: item.Id }),
             itemId: item.Id,
             serverId,
             title: item.Name,
             filename: item.Path?.replace(/^.*[\\/]/, '')
         }]);
-        return true;
     }
 
     const confirmOptions = getConfirmOptions(info, name);
