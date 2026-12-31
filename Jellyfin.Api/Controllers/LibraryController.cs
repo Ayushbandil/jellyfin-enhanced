@@ -397,6 +397,13 @@ public class LibraryController : BaseJellyfinApiController
             return NotFound();
         }
 
+        // The programs of administrators can tidy up the database, but not delete files
+        if (isApiKey && _files.IsLibraryFile(item) && FileService.IsGone(item))
+        {
+            _libraryManager.DeleteItem(item, new DeleteOptions { DeleteFileLocation = false }, true);
+            return NoContent();
+        }
+
         if (_files.IsLibraryFile(item))
         {
             return await DeleteFilesAsync(userId, [itemId]).ConfigureAwait(false);

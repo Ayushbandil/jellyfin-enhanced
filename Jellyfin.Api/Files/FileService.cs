@@ -50,6 +50,7 @@ public sealed partial class FileService : IDisposable
     private readonly IActivityManager _activityManager;
     private readonly IFileSystem _fileSystem;
     private readonly FileJournal _journal;
+    private readonly string _programData;
     private readonly ConcurrentDictionary<Guid, Job> _jobs = new();
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly Timer _gatherTimer;
@@ -92,16 +93,24 @@ public sealed partial class FileService : IDisposable
         _memories = memories;
         _activityManager = activityManager;
         _fileSystem = fileSystem;
+        _programData = paths.ProgramDataPath;
         _journal = new(Path.Combine(paths.DataPath, "files"), logger);
         _gatherTimer = new(_ => GatherMemories());
     }
 
     /// <summary>Whether an item is a file or folder that this service takes care of.</summary>
     /// <param name="item">The item.</param>
-    /// <returns>True for everything in libraries.</returns>
+    /// <returns>True for everything in libraries, and for files that a removed library has left in the database.</returns>
     public bool IsLibraryFile(BaseItem item)
         => item.SourceType == SourceType.Library && item is not (BoxSet or Playlist) && !string.IsNullOrEmpty(item.Path)
-            && (item is CollectionFolder || UploadOverlay.IsUpload(item.Path) || FilePermissions.IsInLibrary(item.Path, GetLibraries()));
+            && (item is CollectionFolder || UploadOverlay.IsUpload(item.Path) || FilePermissions.IsInLibrary(item.Path, GetLibraries())
+                || (Path.Exists(item.Path) && !UploadOverlay.IsSameOrUnder(item.Path, _programData)));
+
+    /// <summary>Whether only the database still knows a file or folder. Files on a drive that is not connected are not gone.</summary>
+    /// <param name="item">The item.</param>
+    /// <returns>True if the drive is there and the file is not.</returns>
+    public static bool IsGone(BaseItem item)
+        => !string.IsNullOrEmpty(item.Path) && !Path.Exists(item.Path) && Directory.Exists(Path.GetPathRoot(item.Path));
 
     /// <summary>Tells what would happen before something is deleted or moved.</summary>
     /// <param name="userId">The user.</param>
