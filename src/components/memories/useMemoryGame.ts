@@ -85,7 +85,9 @@ export interface Score {
     IsMe: boolean
 }
 
-const getKey = (userId: string | undefined) => [ 'User', userId, 'MemoryGame', new Date().toDateString() ];
+/** The last game is saved on the device, so a page of a newer version can find it. Change this name when Game or Question change. */
+const GAME_KEY = 'MemoryGame2';
+const getKey = (userId: string | undefined) => [ 'User', userId, GAME_KEY, new Date().toDateString() ];
 const SCORES_KEY = 'MemoryScores';
 
 /** Gets the open round. */
