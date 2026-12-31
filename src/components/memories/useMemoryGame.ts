@@ -28,13 +28,12 @@ export interface Option {
     /** A month or a day, like 2026-12 or 2026-12-30. */
     Date?: string | null
     Hour?: number | null
-    Door?: string | null
 }
 
 export type Help = 'Drop' | 'Peek';
 
 export interface Question {
-    Kind: 'Trip' | 'When' | 'Zoomed' | 'Day' | 'Visit' | 'Time' | 'Odd' | 'First' | 'Door' | 'Once'
+    Kind: 'Trip' | 'When' | 'Zoomed' | 'Day' | 'Visit' | 'Time' | 'Odd' | 'First' | 'Once'
     PhotoCount: number
     /** The event or place that the question is about. */
     Subject?: string | null

@@ -16,7 +16,6 @@ const ZOOM = [ 9, 6, 4, 2.5, 1.5 ];
 const STAGE_SECONDS = 5;
 const HELP_COST = 2;
 
-const DOOR_ICONS: Record<string, string> = { Day: 'today', Visit: 'repeat', Time: 'schedule', When: 'date_range', Once: 'place' };
 /** Longer titles get smaller letters. */
 const LONG_OPTION = 20;
 /** Three options as short as this fit next to each other. */
@@ -63,7 +62,7 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
     const onDrop = useCallback(() => onHelp('Drop'), [ onHelp ]);
     const onPeek = useCallback(() => onHelp('Peek'), [ onHelp ]);
 
-    const isDisabled = isPending || !!Answer || !(isLoaded || Kind === 'Door');
+    const isDisabled = isPending || !!Answer || !isLoaded;
     // With several photos, the story is about the right one
     const story = Answer?.Stories[Options ? 0 : Answer.CorrectOption];
     const onOpen = useCallback(() => {
@@ -78,7 +77,6 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
         hide({ hidden: { Type: 'Item', Key: story!.ItemIds[0] }, isHidden: true });
     }, [ hide, story ]);
 
-    const isDoor = Kind === 'Door';
     const texts = Options?.map(getOptionText);
     const getOption = (option: number, content: React.ReactNode, className?: string) => {
         const isRight = Answer?.CorrectOption === option;
@@ -102,7 +100,7 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
 
     return (
         <GameScreen
-            className={classNames({ tall: image?.isTall && PhotoCount === 1, several: PhotoCount > 1, answered: Answer, door: isDoor, waiting: !isLoaded && !isDoor })}
+            className={classNames({ tall: image?.isTall && PhotoCount === 1, several: PhotoCount > 1, answered: Answer, waiting: !isLoaded })}
             number={number}
             count={game.Questions.length}
             // The colors of a zoomed photo are part of the answer
@@ -113,30 +111,28 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
                 </button>
             )}
         >
-            {!isDoor && (
-                <div className='memoryGameStage' ref={photoRef}>
-                    {Options ? Array.from({ length: PhotoCount }, (_, photo) => (
-                        <div key={photo} className='memoryGameFrame'>
-                            <GamePhoto
-                                gameId={game.Id}
-                                number={number}
-                                photo={photo}
-                                onDone={photo ? undefined : onLoad}
-                                style={Kind === 'Zoomed' ? { transform: `scale(${isZooming ? ZOOM[stage] : 1})`, transformOrigin: getFocus(game.Id, number) } : undefined}
-                            />
-                        </div>
-                    )) : (
-                        <div className='memoryGamePictures'>
-                            {Array.from({ length: PhotoCount }, (_, photo) => getOption(photo, (
-                                <>
-                                    <GamePhoto gameId={game.Id} number={number} photo={photo} onDone={onLoad} />
-                                    {Answer && <span className='memoryGameCaption'>{getStoryText(Answer.Stories[photo])}</span>}
-                                </>
-                            ), 'memoryGamePicture'))}
-                        </div>
-                    )}
-                </div>
-            )}
+            <div className='memoryGameStage' ref={photoRef}>
+                {Options ? Array.from({ length: PhotoCount }, (_, photo) => (
+                    <div key={photo} className='memoryGameFrame'>
+                        <GamePhoto
+                            gameId={game.Id}
+                            number={number}
+                            photo={photo}
+                            onDone={photo ? undefined : onLoad}
+                            style={Kind === 'Zoomed' ? { transform: `scale(${isZooming ? ZOOM[stage] : 1})`, transformOrigin: getFocus(game.Id, number) } : undefined}
+                        />
+                    </div>
+                )) : (
+                    <div className='memoryGamePictures'>
+                        {Array.from({ length: PhotoCount }, (_, photo) => getOption(photo, (
+                            <>
+                                <GamePhoto gameId={game.Id} number={number} photo={photo} onDone={onLoad} />
+                                {Answer && <span className='memoryGameCaption'>{getStoryText(Answer.Stories[photo])}</span>}
+                            </>
+                        ), 'memoryGamePicture'))}
+                    </div>
+                )}
+            </div>
 
             <div className='memoryGamePanel'>
                 <div className='memoryGameAsk'>
@@ -155,16 +151,11 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
 
                 {texts && (
                     <div className={classNames('memoryGameOptions', { three: texts.length === 3 && texts.every(text => text.length <= SHORT_OPTION) })}>
-                        {texts.map((text, i) => getOption(i, (
-                            <>
-                                {isDoor && <span className={`material-icons ${DOOR_ICONS[Options![i].Door!] ?? 'photo_library'}`} aria-hidden='true' />}
-                                <span className='memoryGameOptionText'>{text}</span>
-                            </>
-                        ), !isDoor && text.length > LONG_OPTION ? 'long' : undefined))}
+                        {texts.map((text, i) => getOption(i, <span className='memoryGameOptionText'>{text}</span>, text.length > LONG_OPTION ? 'long' : undefined))}
                     </div>
                 )}
 
-                {!Answer && !isDoor && (
+                {!Answer && (
                     <div className='memoryGameActions memoryGameHelp'>
                         {helps.map(help => (
                             <button key={help} type='button' disabled={isDisabled} onClick={help === 'Drop' ? onDrop : onPeek}>

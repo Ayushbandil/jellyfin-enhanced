@@ -43,7 +43,7 @@ const MemoryGamePage: FC = () => {
                 )}
                 {!!game?.Questions.length && (number >= 0 ? (
                     <GameQuestion
-                        key={game.Id + number + (game.Questions[number].Kind === 'Door')}
+                        key={game.Id + number}
                         game={game}
                         number={number}
                         isPending={isSending}

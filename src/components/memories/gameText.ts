@@ -7,11 +7,10 @@ import type { Option, Question, Story } from './useMemoryGame';
 const MONTH_LENGTH = '2026-12'.length;
 const CHEERS = 3;
 
-export function getOptionText({ Title, Visit, Date: date, Hour, Door }: Option) {
+export function getOptionText({ Title, Visit, Date: date, Hour }: Option) {
     if (Visit) return globalize.translate('MemoryGameVisitNumber', Visit);
     if (date) return date.length === MONTH_LENGTH ? getDayText(`${date}-01`, false) : getDayText(date);
     if (typeof Hour === 'number') return globalize.translate('MemoryGameTimeOption', datetime.getDisplayTime(new Date(2026, 0, 1, Hour)));
-    if (Door) return globalize.translate(`MemoryGameDoor${Door}`);
     return Title || '';
 }
 

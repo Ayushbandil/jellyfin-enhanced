@@ -616,37 +616,6 @@
     }
 }
 
-/* Choosing the next question: no photo, three large rows */
-.memoryGame.door {
-    justify-content: center;
-
-    .memoryGamePanel {
-        width: 100%;
-        box-sizing: border-box;
-    }
-
-    .memoryGamePanel > * {
-        max-width: 480px;
-    }
-
-    .memoryGameOptions {
-        grid-template-columns: 1fr;
-    }
-
-    .memoryGameOption {
-        justify-content: flex-start;
-        gap: 16px;
-        min-height: 72px;
-        padding-inline: 20px;
-        text-align: start;
-    }
-
-    .memoryGameOption .material-icons {
-        font-size: 24px;
-        color: #4cc3ec;
-    }
-}
-
 .memoryGameSmile {
     display: grid;
     flex: 1;
@@ -826,7 +795,7 @@
         padding-top: 0;
     }
 
-    .memoryGame:not(.door) .memoryGameOptions {
+    .memoryGame .memoryGameOptions {
         grid-template-columns: repeat(4, 1fr);
 
         &.three,
@@ -858,7 +827,7 @@
 
 /* A phone held sideways, or a wide screen for the result: photo and text next to each other */
 @media (orientation: landscape) and (max-height: 560px) {
-    .memoryGame:not(.door) {
+    .memoryGame {
         flex-direction: row;
         align-items: stretch;
     }
@@ -873,7 +842,7 @@
         margin-bottom: 0;
     }
 
-    .memoryGame:not(.door) .memoryGamePanel {
+    .memoryGame .memoryGamePanel {
         overflow-y: auto;
         display: flex;
         flex: 0 0 46%;
