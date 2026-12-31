@@ -14,6 +14,7 @@ vi.mock('scripts/datetime', () => ({
 }));
 
 const ask = (question: Partial<Question>, answer?: Partial<NonNullable<Question['Answer']>>): Question => ({
+    Key: '0000000000000001',
     Kind: 'When',
     PhotoCount: 1,
     Lead: 0,

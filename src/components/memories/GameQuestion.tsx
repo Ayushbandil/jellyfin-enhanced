@@ -116,7 +116,7 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
                 {Array.from({ length: Options ? PhotoCount : Lead }, (_, photo) => (
                     <div key={photo} className='memoryGameFrame'>
                         <GamePhoto
-                            gameId={game.Id}
+                            question={question.Key}
                             number={number}
                             photo={photo}
                             onDone={photo ? undefined : onLoad}
@@ -128,7 +128,7 @@ const GameQuestion: FC<GameQuestionProps> = ({ game, number, isPending, onGuess,
                     <div className='memoryGamePictures'>
                         {Array.from({ length: PhotoCount - Lead }, (_, option) => getOption(option, (
                             <>
-                                <GamePhoto gameId={game.Id} number={number} photo={option + Lead} onDone={Lead ? undefined : onLoad} />
+                                <GamePhoto question={question.Key} number={number} photo={option + Lead} onDone={Lead ? undefined : onLoad} />
                                 {Answer && <span className='memoryGameCaption'>{(Lead && Answer.Stories[option + Lead].Title) || getStoryText(Answer.Stories[option + Lead])}</span>}
                             </>
                         ), 'memoryGamePicture'))}

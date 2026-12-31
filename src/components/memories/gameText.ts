@@ -65,22 +65,25 @@ function getTitleMistake(title: string, month: string) {
     return text.length <= MAX_LINE ? text : '';
 }
 
-function getMistake({ Kind, Options, Answer, Wording }: Question) {
+/** Any of three, so that one question doesn't always get the same words. */
+const getNumber = (key: string) => parseInt(key.slice(-6), 16) % 3 + 1;
+
+function getMistake({ Key, Kind, Options, Answer }: Question) {
     const { Option: option, CorrectOption, Points, Chosen } = Answer!;
     const chosen = Options?.[option];
     const right = Options?.[CorrectOption];
     let text = '';
     if (Kind !== 'Year' && chosen?.Date && right?.Date) text = getDateMistake(chosen.Date, right.Date, Points > 0);
     else if (chosen?.Title && Chosen) text = getTitleMistake(chosen.Title, Chosen);
-    return text || globalize.translate(`MemoryGameWrong${Wording}`);
+    return text || globalize.translate(`MemoryGameWrong${getNumber(Key)}`);
 }
 
-function getPraise({ IsAgain, Answer, Wording }: Question) {
+function getPraise({ Key, IsAgain, Answer }: Question) {
     const { YearsAgo, Visit, VisitCount } = Answer!;
     if (IsAgain) return globalize.translate('MemoryGameAgainRight');
     if (YearsAgo) return globalize.translate(YearsAgo === 1 ? 'MemoryGameYearAgo' : 'MemoryGameYearsAgo', YearsAgo);
     if (Visit && VisitCount) return globalize.translate('MemoryGameVisitOf', Visit, VisitCount);
-    return globalize.translate(`MemoryGameRight${Wording}`);
+    return globalize.translate(`MemoryGameRight${getNumber(Key)}`);
 }
 
 /** A few warm words that say how close it was or something about the photo, and the points. */

@@ -18,14 +18,15 @@ const MemoryGamePage: FC = () => {
 
     const open = game?.Questions.findIndex(question => !question.Answer) ?? -1;
     const number = shown ?? open;
+    const question = game?.Questions[number]?.Key ?? '';
 
     const onGuess = useCallback((option: number, stage: number) => {
-        mutate({ number, guess: { Option: option, Stage: stage } }, {
+        mutate({ number, question, guess: { Option: option, Stage: stage } }, {
             // Choosing the next question is no answer
             onSuccess: next => setShown(next.Questions[number].Answer ? number : undefined)
         });
-    }, [ mutate, number ]);
-    const onHelp = useCallback((help: Help) => mutate({ number, help }), [ mutate, number ]);
+    }, [ mutate, number, question ]);
+    const onHelp = useCallback((help: Help) => mutate({ number, question, help }), [ mutate, number, question ]);
     const onNext = useCallback(() => setShown(undefined), []);
     const onMore = useCallback(() => mutate(null, { onSuccess: () => setShown(undefined) }), [ mutate ]);
 

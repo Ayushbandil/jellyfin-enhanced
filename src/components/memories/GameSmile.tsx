@@ -51,7 +51,7 @@ const Photo: FC<PhotoProps> = ({ game, number, photo, story }) => {
     const label = globalize.translate('MemoryGameFavorite', getStoryText(story));
     return (
         <div>
-            <GamePhoto gameId={game.Id} number={number} photo={photo} />
+            <GamePhoto question={game.Questions[number].Key} number={number} photo={photo} />
             <button type='button' aria-pressed={isFavorite} aria-label={label} title={label} onClick={onClick}>
                 <span className={`material-icons ${isFavorite ? 'favorite' : 'favorite_border'}`} aria-hidden='true' />
             </button>
@@ -70,7 +70,7 @@ const GameSmile: FC<{ game: Game }> = ({ game }) => {
     });
 
     return (
-        <div className='memoryGameSmile'>
+        <div className={`memoryGameSmile${photos.length % 2 ? '' : ' even'}`}>
             {photos.map(photo => <Photo key={photo.number} game={game} {...photo} />)}
         </div>
     );

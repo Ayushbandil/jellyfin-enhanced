@@ -41,6 +41,8 @@ export interface Option {
 export type Help = 'Drop' | 'Peek';
 
 export interface Question {
+    /** Goes with every request, so that it is never for another question. */
+    Key: string
     Kind: 'Trip' | 'When' | 'Zoomed' | 'Day' | 'Visit' | 'Time' | 'Odd' | 'First' | 'Once' | 'Latest' | 'Find' | 'SameTrip' | 'OddYear' | 'Year' | 'FirstVisit' | 'Between' | 'TripDay'
     PhotoCount: number
     /** The number of photos at the start that are no option. */
@@ -72,6 +74,7 @@ export interface Game {
 
 interface Move {
     number: number
+    question: string
     guess?: { Option: number, Stage: number }
     help?: Help
 }
@@ -114,7 +117,7 @@ export const useMemoryMove = () => {
     return useMutation({
         mutationFn: (move: Move | null) => {
             if (!move) return request<Game>('post', '/Memories/Game');
-            const path = `/Memories/Game/${move.number}` + (move.help ? `/Help/${move.help}` : '');
+            const path = `/Memories/Game/${move.number}` + (move.help ? `/Help/${move.help}` : '') + `?key=${move.question}`;
             return request<Game>('post', path, { data: move.guess });
         },
         onSuccess: (game, move) => {
