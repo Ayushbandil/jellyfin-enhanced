@@ -212,9 +212,20 @@ class Memories(BrowserTest):
         if points:  # Nobody is on the leaderboard before the first point
             p.page.locator('.memoryGameResult .memoryGameScores').wait_for()
         self.assertEqual((questions['Streak'], questions['Points']), (1, points))
-        p.press('.memoryGameResult .main')  # Keep playing
+        # Keep playing: two errors of the server only show a waiting sign, and then it goes on
+        tries = []
+
+        def fail_twice(route):
+            if route.request.method != 'POST':
+                return route.continue_()
+            tries.append(route)
+            return route.fulfill(status=500, body='') if len(tries) < 3 else route.continue_()
+        p.page.route(re.compile(r'/Memories/Game(\?|$)'), fail_twice)
+        p.press('.memoryGameResult .main')
+        p.page.wait_for_selector('.memoryGameResult .main[aria-busy="true"] .memoryGameSpinner')
         p.page.wait_for_selector('.memoryGame:not(.memoryGameResult) .memoryGameNumber')
         self.assertNotEqual(self.game().json['Id'], questions['Id'])
+        self.assertEqual((len(tries), p.page.locator('.toast').count()), (3, 0))
 
     def test_9_saved_by_an_older_version(self):
         """Phone: the Memories page works on a phone that has saved the game of an older version"""
