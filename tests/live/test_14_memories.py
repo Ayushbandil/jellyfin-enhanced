@@ -116,18 +116,22 @@ class Memories(BrowserTest):
 
     def test_5_game(self):
         """The guessing game always has 3 or 4 options, says nothing before the guess, only uses the user's own titles, and counts the first guess"""
-        questions = self.game().json['Questions']
-        self.assertEqual(len(questions), 5)
-        self.assertEqual(len({question['Kind'] for question in questions}), 5)
+        game = self.game().json
+        questions = game['Questions']
+        # The fifth question only comes after the others, because it is about their photos
+        self.assertEqual((len(questions), game['Count']), (4, 5))
+        self.assertEqual(len({question['Kind'] for question in questions}), 4)
         titles = {'Zz Remembered', 'Zz Second Time', 'Zz Third', 'Zz Fourth', 'Zz Fifth'}
         for question in questions:
             options = question.get('Options')
-            self.assertIn(len(options) if options else question['PhotoCount'], (3, 4))
+            self.assertIn(len(options) if options else question['PhotoCount'] - question['Lead'], (3, 4))
             self.assertIsNone(question.get('Answer'))
-            self.assertLessEqual({o['Title'] for o in options or [] if o.get('Title')} | {question.get('Subject')}, titles | {None})
+            self.assertLessEqual({o['Title'] for o in options or [] if o.get('Title')} | {question.get('Subject') if question['Kind'] != 'OddYear' else None}, titles | {None})
         self.assertEqual(self.game(label='secrets').json['Questions'], [])
         self.assertEqual((self.game(number='/0/Photo').status, self.game(number='/0/Photo', label='secrets').status), (200, 404))
         self.assertEqual(self.game('POST', '/0', json_body={'Option': 9, 'Stage': 0}).status, 400)
+        # A guess for a question that is gone, for example from another device, does not count
+        self.assertIsNone(self.game('POST', '/0?key=0123456789abcdef', json_body={'Option': 0, 'Stage': 0}).json['Questions'][0].get('Answer'))
         # The kinds of questions are random, so take the first one with this help
         n = next(i for i, question in enumerate(questions) if 'Drop' in question['Help'])
         dropped = self.game('POST', f'/{n}/Help/Drop').json['Questions'][n]['Dropped']
@@ -194,3 +198,31 @@ class Memories(BrowserTest):
         p.press('.memoryGameResult .main')  # Keep playing
         p.page.wait_for_selector('.memoryGame:not(.memoryGameResult) .memoryGameNumber')
         self.assertNotEqual(self.game().json['Id'], questions['Id'])
+
+    def test_9_saved_by_an_older_version(self):
+        """Phone: the Memories page works on a phone that has saved the game of an older version"""
+        p = self.phone()
+        p.page.goto(self.w.url + '/web/#/memories')
+        p.page.wait_for_selector('.memoryGameBanner')
+        change = """() => new Promise((resolve, reject) => { const open = indexedDB.open('keyval-store'); open.onerror = reject; open.onsuccess = () => {
+            const store = open.result.transaction('keyval', 'readwrite').objectStore('keyval'), get = store.get('jellyfin-query-cache');
+            get.onerror = reject;
+            get.onsuccess = () => {
+                const games = (get.result?.clientState.queries || []).filter(q => /^MemoryGame\\d*$/.test(q.queryKey[2]) && q.state.data?.Questions?.length);
+                for (const q of games) {
+                    q.queryKey[2] = 'MemoryGame';
+                    q.queryHash = JSON.stringify(q.queryKey);
+                    q.state.dataUpdatedAt = Date.now();
+                    delete q.state.data.Count;
+                    for (const question of q.state.data.Questions) ['Key', 'Lead', 'Wording'].forEach(name => delete question[name]);
+                }
+                store.put(get.result, 'jellyfin-query-cache').onsuccess = () => { open.result.close(); resolve(games.length); };
+            }; }; })"""
+        p.page.wait_for_timeout(2500)  # The page saves what it got after a second
+        self.assertEqual(p.page.evaluate(change), 1, 'The page has not saved the game')
+        p.page.goto('about:blank')
+        p.page.goto(self.w.url + '/web/#/memories')
+        p.page.wait_for_timeout(5000)
+        self.assertNotIn('TypeError', p.page.locator('body').inner_text())
+        p.press('.memoryGameBanner a')
+        p.page.wait_for_selector('.memoryGameOption')
