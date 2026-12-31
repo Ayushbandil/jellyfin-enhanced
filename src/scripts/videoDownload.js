@@ -14,6 +14,8 @@ const ORIGINAL = 'original';
 const POLL_INTERVAL = 1000;
 /** Lost connections are normal on phones. The server goes on in the meantime. */
 const MAX_LOST_POLLS = 60;
+/** A page in the background doesn't play the closing animation, so the end of it never comes. */
+const MAX_CLOSE_TIME = 1000;
 
 /**
  * Names a picture size the way cameras and players do.
@@ -170,7 +172,12 @@ async function prepare(apiClient, itemId, option) {
 
     if (isOpen) {
         dialogHelper.close(dialog);
-        await closed;
+        await Promise.race([
+            closed,
+            new Promise(resolve => {
+                setTimeout(resolve, MAX_CLOSE_TIME);
+            })
+        ]);
         return status;
     }
 
