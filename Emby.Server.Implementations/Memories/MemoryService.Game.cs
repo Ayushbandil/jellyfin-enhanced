@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Jellyfin.Data;
 using Jellyfin.Database.Implementations.Entities;
+using Jellyfin.Database.Implementations.Enums;
 using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Memories;
 using Entry = Emby.Server.Implementations.Memories.MemoryIndex.Entry;
@@ -16,38 +18,59 @@ public sealed partial class MemoryService
 {
     private const int MinOptions = 3;
     private const int OptionCount = 4;
-    private const int MaxPoints = 1000;
-    private const int MinPoints = 100;
-    private const int PointsPerStage = 150;
-    private const int PointsPerHelp = 200;
-    private const int ClosePoints = 300;
+    private const int MaxPoints = 10;
+    private const int MinPoints = 1;
+    private const int PointsPerStage = 1;
+    private const int PointsPerHelp = 2;
+    private const int ClosePoints = 3;
     private const int CloseDays = 31;
     private const int LastStage = 4;
+    private const int MaxSeen = 3000;
+    private const int MaxMissed = 50;
+
+    /// <summary>Events of the latest photos wait until others had their turn.</summary>
+    private const int RecentPhotos = 40;
 
     /// <summary>A missed question comes back after this many days.</summary>
     private const int DaysToAgain = 3;
 
     /// <inheritdoc />
-    public MemoryGameDto GetGame(User user, bool isExtra, bool isNew)
+    public MemoryGameDto GetGame(User user, bool isNew)
     {
         ArgumentNullException.ThrowIfNull(user);
         if (_index is not { } index)
         {
-            return new(string.Empty, false, 0, []);
+            return new(string.Empty, false, 0, 0, []);
         }
 
         lock (_lock)
         {
             var game = new Game(this, new Viewer(this, index, user), Load(user.Id));
-            return game.Describe(game.Open(isExtra, isNew));
+            return game.Describe(game.Open(isNew));
         }
     }
 
     /// <inheritdoc />
-    public MemoryGameDto? Guess(User user, bool isExtra, int number, MemoryGuessDto guess)
+    public IReadOnlyList<MemoryScoreDto> GetScores(User user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        lock (_lock)
+        {
+            return _userManager.GetUsers()
+                .Where(u => u.Id.Equals(user.Id) || !u.HasPermission(PermissionKind.IsDisabled))
+                .Select(u => new MemoryScoreDto(u.Username, Load(u.Id).Points, u.Id.Equals(user.Id)))
+                .Where(s => s.Points > 0 || s.IsMe)
+                .OrderByDescending(s => s.Points)
+                .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+    }
+
+    /// <inheritdoc />
+    public MemoryGameDto? Guess(User user, int number, MemoryGuessDto guess)
     {
         ArgumentNullException.ThrowIfNull(guess);
-        return Change(user, isExtra, number, (game, round, question) =>
+        return Change(user, number, (game, round, question) =>
         {
             var count = question.Options?.Count ?? question.ItemIds.Count;
             if (guess.Option < 0 || guess.Option >= count || guess.Option == question.Dropped)
@@ -65,11 +88,11 @@ public sealed partial class MemoryService
     }
 
     /// <inheritdoc />
-    public MemoryGameDto? HelpGuess(User user, bool isExtra, int number, MemoryHelpKind help)
-        => Change(user, isExtra, number, (game, round, question) => game.Help(round, question, help));
+    public MemoryGameDto? HelpGuess(User user, int number, MemoryHelpKind help)
+        => Change(user, number, (game, round, question) => game.Help(round, question, help));
 
     /// <inheritdoc />
-    public ImageProcessingOptions? GetGamePhotoOptions(User user, bool isExtra, int number, int photo)
+    public ImageProcessingOptions? GetGamePhotoOptions(User user, int number, int photo)
     {
         ArgumentNullException.ThrowIfNull(user);
         if (_index is not { } index)
@@ -81,7 +104,7 @@ public sealed partial class MemoryService
         lock (_lock)
         {
             var viewer = new Viewer(this, index, user);
-            var questions = new Game(this, viewer, Load(user.Id)).Open(isExtra, false).Questions;
+            var questions = new Game(this, viewer, Load(user.Id)).Open(false).Questions;
             if (number < 0 || number >= questions.Count)
             {
                 return null;
@@ -107,7 +130,7 @@ public sealed partial class MemoryService
     }
 
     /// <summary>Changes a question that has no answer yet. Others stay as they are.</summary>
-    private MemoryGameDto? Change(User user, bool isExtra, int number, Func<Game, Round, Question, Question?> change)
+    private MemoryGameDto? Change(User user, int number, Func<Game, Round, Question, Question?> change)
     {
         ArgumentNullException.ThrowIfNull(user);
         if (_index is not { } index)
@@ -119,7 +142,7 @@ public sealed partial class MemoryService
         {
             var data = Load(user.Id);
             var game = new Game(this, new Viewer(this, index, user), data);
-            var round = game.Open(isExtra, false);
+            var round = game.Open(false);
             if (number < 0 || number >= round.Questions.Count)
             {
                 return null;
@@ -134,7 +157,20 @@ public sealed partial class MemoryService
 
                 round.Questions[number] = question;
                 var today = GetKey(DateTime.Today);
-                if (!isExtra && data.LastPlayed != today && round.Questions.All(q => q.Result is not null))
+                if (question.Result is { } result)
+                {
+                    data.Points += result.Points;
+                    data.Seen.RemoveAll(question.ItemIds.Contains);
+                    data.Seen.AddRange(question.ItemIds);
+                    data.Seen.RemoveRange(0, Math.Max(0, data.Seen.Count - MaxSeen));
+                    if (result.Points == 0 && !question.IsAgain)
+                    {
+                        data.Missed.Add(new(today, question));
+                        data.Missed.RemoveRange(0, Math.Max(0, data.Missed.Count - MaxMissed));
+                    }
+                }
+
+                if (data.LastPlayed != today && round.Questions.All(q => q.Result is not null))
                 {
                     data.Streak = data.LastPlayed == GetKey(DateTime.Today.AddDays(-1)) ? data.Streak + 1 : 1;
                     data.LastPlayed = today;
@@ -196,20 +232,21 @@ public sealed partial class MemoryService
         /// <summary>Gets the photos that the page may load.</summary>
         public static IReadOnlyList<Guid> GetPhotos(Question question) => question.Peek is { } peek ? [.. question.ItemIds, peek] : question.ItemIds;
 
-        /// <summary>Gets a round, or makes it. Questions that the user can't open any more are replaced.</summary>
-        public Round Open(bool isExtra, bool isNew)
+        /// <summary>Gets the open round. Once it is done, another one starts when the user goes on or on the next day. Questions that the user can't open any more are replaced.</summary>
+        public Round Open(bool isNew)
         {
             var today = GetKey(DateTime.Today);
-            var round = isExtra ? _data.ExtraGame : _data.Games.GetValueOrDefault(today);
+            var round = _data.Game;
             var isChanged = false;
-            if (round is null || isNew || (round.Questions.Count == 0 && _months.Count >= MinOptions))
+            var isDone = round?.Questions.TrueForAll(q => q.Result is not null) == true;
+            if (round is null || (isDone && (isNew || round.Day != today || (round.Questions.Count == 0 && _months.Count >= MinOptions))))
             {
-                round = new(isExtra ? "extra-" + Guid.NewGuid().ToString("N") : today, []);
+                round = new(Guid.NewGuid().ToString("N"), today, []);
                 isChanged = true;
                 foreach (var kind in GetKinds(round.Id))
                 {
                     var isFirst = round.Questions.Count == 0;
-                    if (((isFirst && !isExtra ? AskAgain() : null) ?? Ask(kind, round, round.Questions.Count)) is { } question)
+                    if (((isFirst ? AskAgain() : null) ?? Ask(kind, round, round.Questions.Count)) is { } question)
                     {
                         round.Questions.Add(question);
                     }
@@ -235,15 +272,7 @@ public sealed partial class MemoryService
 
             if (isChanged)
             {
-                if (isExtra)
-                {
-                    _data.ExtraGame = round;
-                }
-                else
-                {
-                    _data.Games[today] = round;
-                }
-
+                _data.Game = round;
                 _service.Save(_viewer.User.Id, _data);
             }
 
@@ -257,6 +286,7 @@ public sealed partial class MemoryService
                 round.Id,
                 true,
                 isInTime ? _data.Streak : 0,
+                _data.Points,
                 round.Questions.ConvertAll(q => new MemoryQuestionDto(
                     q.Kind,
                     GetPhotos(q).Count,
@@ -309,11 +339,13 @@ public sealed partial class MemoryService
         /// <summary>Finds photos that were not in the game lately, from events that are not in this round.</summary>
         public Question? Ask(MemoryQuestionKind kind, Round round, int number)
         {
-            var used = _data.Games.Values.Append(_data.ExtraGame).OfType<Round>().Append(round).SelectMany(r => r.Questions).SelectMany(q => q.ItemIds).ToHashSet();
+            // Photos that never were in the game come first, then those from the longest time ago
+            var used = _data.Seen.Concat(round.Questions.SelectMany(q => q.ItemIds)).Distinct().Select((id, i) => (id, i)).ToDictionary(p => p.id, p => p.i + 1);
+            var recentGroups = _data.Seen.TakeLast(RecentPhotos).Select(id => _viewer.Index.ById.GetValueOrDefault(id)).OfType<Entry>().Select(GetGroup).ToHashSet(StringComparer.Ordinal);
             var usedGroups = round.Questions.SelectMany(q => q.ItemIds).Select(id => _viewer.Index.ById.GetValueOrDefault(id)).OfType<Entry>().Select(GetGroup).ToHashSet(StringComparer.Ordinal);
             var seed = round.Id + number + kind;
             uint GetOrder(string key) => GetNumber(_viewer.User.Id, default, seed + key);
-            var events = _events.OrderBy(e => usedGroups.Contains(e.Key)).ThenBy(e => GetOrder(e.Key)).ToList();
+            var events = _events.OrderBy(e => usedGroups.Contains(e.Key)).ThenBy(e => recentGroups.Contains(e.Key)).ThenBy(e => GetOrder(e.Key)).ToList();
 
             return kind switch
             {
@@ -546,7 +578,7 @@ public sealed partial class MemoryService
             Entry? FindPhoto(IEnumerable<Entry> entries) => FindPhotos(entries, 1).FirstOrDefault();
 
             List<Entry> FindPhotos(IEnumerable<Entry> entries, int count)
-                => [.. entries.OrderBy(e => used.Contains(e.Id)).ThenBy(e => GetOrder(e.Id.ToString("N"))).Take(20).Where(IsPhotoUsable).Take(count)];
+                => [.. entries.OrderBy(e => used.GetValueOrDefault(e.Id)).ThenBy(e => GetOrder(e.Id.ToString("N"))).Take(20).Where(IsPhotoUsable).Take(count)];
         }
 
         /// <summary>
@@ -596,12 +628,13 @@ public sealed partial class MemoryService
         private Question? AskAgain()
         {
             var last = GetKey(DateTime.Today.AddDays(-DaysToAgain));
-            var again = _data.Games.Values.SelectMany(r => r.Questions).Where(q => q.IsAgain).SelectMany(q => q.ItemIds).ToHashSet();
-            var missed = _data.Games
-                .Where(g => string.CompareOrdinal(g.Key, last) <= 0)
-                .SelectMany(g => g.Value.Questions)
-                .LastOrDefault(q => q.Result?.Points == 0 && !q.IsAgain && !q.ItemIds.Exists(again.Contains) && IsUsable(q));
-            return missed is null ? null : missed with { Result = null, Dropped = null, Peek = null, IsAgain = true };
+            if (_data.Missed.Find(m => string.CompareOrdinal(m.Day, last) <= 0 && IsUsable(m.Question)) is not { } missed)
+            {
+                return null;
+            }
+
+            _data.Missed.Remove(missed);
+            return missed.Question with { Result = null, Dropped = null, Peek = null, IsAgain = true };
         }
 
         private MemoryStoryDto GetStory(Guid id)

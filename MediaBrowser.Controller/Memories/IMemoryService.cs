@@ -56,32 +56,33 @@ public interface IMemoryService
 
     /// <summary>Gets the guessing game.</summary>
     /// <param name="user">The user.</param>
-    /// <param name="isExtra">Whether to get the round for practice, not the one of today.</param>
-    /// <param name="isNew">Whether to start another round for practice.</param>
+    /// <param name="isNew">Whether to go on with another round. It only starts once the open one is done.</param>
     /// <returns>The round.</returns>
-    MemoryGameDto GetGame(User user, bool isExtra, bool isNew);
+    MemoryGameDto GetGame(User user, bool isNew);
+
+    /// <summary>Gets the points of everyone who has played, the most first. They say nothing about photos.</summary>
+    /// <param name="user">The user.</param>
+    /// <returns>The scores. The user is always in it.</returns>
+    IReadOnlyList<MemoryScoreDto> GetScores(User user);
 
     /// <summary>Answers a question. Only the first answer counts.</summary>
     /// <param name="user">The user.</param>
-    /// <param name="isExtra">Whether this is the round for practice.</param>
     /// <param name="number">The number of the question, from 0.</param>
     /// <param name="guess">The guess.</param>
     /// <returns>The round, or null if there is no such question or the guess makes no sense.</returns>
-    MemoryGameDto? Guess(User user, bool isExtra, int number, MemoryGuessDto guess);
+    MemoryGameDto? Guess(User user, int number, MemoryGuessDto guess);
 
     /// <summary>Helps with a question, for fewer points.</summary>
     /// <param name="user">The user.</param>
-    /// <param name="isExtra">Whether this is the round for practice.</param>
     /// <param name="number">The number of the question, from 0.</param>
     /// <param name="help">The help.</param>
     /// <returns>The round, or null if there is no such help.</returns>
-    MemoryGameDto? HelpGuess(User user, bool isExtra, int number, MemoryHelpKind help);
+    MemoryGameDto? HelpGuess(User user, int number, MemoryHelpKind help);
 
     /// <summary>Gets how the photo of a question is made.</summary>
     /// <param name="user">The user.</param>
-    /// <param name="isExtra">Whether this is the round for practice.</param>
     /// <param name="number">The number of the question, from 0.</param>
     /// <param name="photo">The number of the photo in the question, from 0.</param>
     /// <returns>The options, or null if there is no such photo for this user.</returns>
-    ImageProcessingOptions? GetGamePhotoOptions(User user, bool isExtra, int number, int photo);
+    ImageProcessingOptions? GetGamePhotoOptions(User user, int number, int photo);
 }
