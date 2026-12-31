@@ -150,7 +150,9 @@ export const useMemoryMove = () => {
             const send = () => request<Game>('post', path, { data: move.guess });
             return move.help ? send() : retry(send);
         },
-        onSuccess: (game, move) => {
+        onSuccess: async (game, move) => {
+            // A reply that is still on its way would bring the question back without its answer
+            await queryClient.cancelQueries({ queryKey: getKey(userId) });
             queryClient.setQueryData(getKey(userId), game);
             if (move?.guess) void queryClient.invalidateQueries({ queryKey: [ 'User', userId, SCORES_KEY ] });
         },
